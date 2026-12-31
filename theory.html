@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>TAXAS // 別班・理論暗記マスター</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;700;800&family=Noto+Sans+JP:wght@400;500;700;900&family=Noto+Serif+JP:wght@600;900&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            mono: ['"JetBrains Mono"', 'monospace'],
+            sans: ['"Noto Sans JP"', 'sans-serif'],
+            serif: ['"Noto Serif JP"', 'serif'],
+          },
+          colors: {
+            void: '#040404',
+            obsidian: '#0A0908',
+            crimson: '#DC2626',
+            sand: '#D97706',
+            desert: '#78350F',
+            paper: '#F6F4EF',
+            ink: '#1C1917',
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      background-color: #F6F4EF;
+      color: #1C1917;
+      font-family: "Noto Sans JP", -apple-system, BlinkMacSystemFont, sans-serif;
+      padding-bottom: 48px;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    .btn-brutal { transition: all 0.15s cubic-bezier(0.2, 0, 0, 1); }
+    .btn-brutal:active { transform: scale(0.96); }
+  </style>
+</head>
+<body class="min-h-screen">
+
+  <!-- Header -->
+  <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b-2 border-sand/40 px-4 pt-3 pb-2.5 shadow-sm">
+    <div class="max-w-lg mx-auto">
+      <div class="flex items-center justify-between mb-2">
+        <div>
+          <p class="font-mono text-[10px] font-bold tracking-[0.25em] text-sand">BEPPAN // TAXAS</p>
+          <h1 class="font-serif text-base font-black tracking-wider text-ink">消費税法 理論マスター</h1>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <a href="./training.html" class="btn-brutal text-xs font-serif font-bold px-2.5 py-1.5 rounded border border-stone-300 bg-paper text-ink hover:border-sand">
+            計算へ
+          </a>
+          <button id="syncBtn" class="btn-brutal text-xs font-serif font-bold px-2.5 py-1.5 rounded border border-stone-300 bg-paper text-ink active:bg-stone-200 flex items-center gap-1.5">
+            <span id="syncDot" class="inline-block w-2 h-2 rounded-full bg-stone-400"></span>
+            <span id="syncText">同期</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 積み上げダッシュボード -->
+      <div class="bg-obsidian text-paper rounded-sm p-2.5 mb-2 border-l-4 border-sand space-y-2">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <span class="font-serif text-[10px] font-bold tracking-widest text-sand">CUMULATIVE</span>
+            <span id="phaseBadge" class="text-[10px] font-serif font-bold px-1.5 py-0.5 rounded-sm bg-sand/20 text-sand border border-sand/40">初期潜入フェーズ</span>
+          </div>
+          <span class="font-mono text-[11px] font-bold text-amber-300 tabular-nums">
+            連続 <strong id="streakEl" class="text-white text-xs">0</strong> 日
+          </span>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2 text-center font-mono tabular-nums">
+          <div class="bg-zinc-900/90 rounded-sm py-1.5 border border-zinc-800">
+            <div class="text-[9px] text-zinc-400">本日回転</div>
+            <div class="text-sm font-extrabold text-white"><span id="todayCountEl">0</span> <span class="text-[10px] font-normal text-zinc-400">題</span></div>
+          </div>
+          <div class="bg-zinc-900/90 rounded-sm py-1.5 border border-zinc-800">
+            <div class="text-[9px] text-zinc-400">累計回転</div>
+            <div class="text-sm font-extrabold text-sand"><span id="totalRepsEl">0</span> <span class="text-[10px] font-normal text-zinc-400">回</span></div>
+          </div>
+          <div class="bg-zinc-900/90 rounded-sm py-1.5 border border-zinc-800">
+            <div class="text-[9px] text-zinc-400">習得(〇)</div>
+            <div class="text-sm font-extrabold text-emerald-400"><span id="okCountEl">0</span><span id="totalCountSuffix" class="text-[10px] font-normal text-zinc-400">/49</span></div>
+          </div>
+        </div>
+
+        <!-- ランク別積み上げバー -->
+        <div class="grid grid-cols-3 gap-2 pt-0.5">
+          <div>
+            <div class="flex justify-between text-[9px] font-mono text-zinc-400 mb-0.5">
+              <span class="text-crimson font-bold">A</span>
+              <span id="rankAText">0/0</span>
+            </div>
+            <div class="w-full h-1 bg-zinc-800 rounded-sm overflow-hidden">
+              <div id="rankABar" class="h-full bg-crimson transition-all duration-300" style="width:0%"></div>
+            </div>
+          </div>
+          <div>
+            <div class="flex justify-between text-[9px] font-mono text-zinc-400 mb-0.5">
+              <span class="text-sand font-bold">B</span>
+              <span id="rankBText">0/0</span>
+            </div>
+            <div class="w-full h-1 bg-zinc-800 rounded-sm overflow-hidden">
+              <div id="rankBBar" class="h-full bg-sand transition-all duration-300" style="width:0%"></div>
+            </div>
+          </div>
+          <div>
+            <div class="flex justify-between text-[9px] font-mono text-zinc-400 mb-0.5">
+              <span class="text-zinc-300 font-bold">C</span>
+              <span id="rankCText">0/0</span>
+            </div>
+            <div class="w-full h-1 bg-zinc-800 rounded-sm overflow-hidden">
+              <div id="rankCBar" class="h-full bg-zinc-400 transition-all duration-300" style="width:0%"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- モード切替タブ -->
+      <div class="grid grid-cols-3 gap-1.5 mb-2">
+        <button data-mode="normal" class="mode-tab py-1.5 text-[11px] font-serif font-black tracking-wider rounded-sm border border-ink bg-ink text-white">
+          通常（今日）
+        </button>
+        <button data-mode="low" class="mode-tab py-1.5 text-[11px] font-serif font-black tracking-wider rounded-sm border border-stone-300 bg-white text-stone-600">
+          低負荷（A×△）
+        </button>
+        <button data-mode="all" class="mode-tab py-1.5 text-[11px] font-serif font-black tracking-wider rounded-sm border border-stone-300 bg-white text-stone-600">
+          全49題
+        </button>
+      </div>
+
+      <!-- ランクフィルター -->
+      <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5" id="rankFilters">
+        <button data-rank="ALL" class="rk-tab shrink-0 px-2.5 py-1 text-[11px] font-serif font-bold rounded border border-ink bg-ink text-white">全ランク</button>
+        <button data-rank="A" class="rk-tab shrink-0 px-2.5 py-1 text-[11px] font-serif font-bold rounded border border-stone-300 bg-white text-crimson">Aランク</button>
+        <button data-rank="B" class="rk-tab shrink-0 px-2.5 py-1 text-[11px] font-serif font-bold rounded border border-stone-300 bg-white text-desert">Bランク</button>
+        <button data-rank="C" class="rk-tab shrink-0 px-2.5 py-1 text-[11px] font-serif font-bold rounded border border-stone-300 bg-white text-stone-600">Cランク</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="max-w-lg mx-auto px-3 pt-3 space-y-2.5">
+    <div id="modeHint" class="text-[11px] font-serif text-stone-700 bg-white border border-stone-200 border-l-4 border-l-sand rounded-sm px-3 py-2"></div>
+    <div id="theoryList" class="space-y-2.5"></div>
+  </main>
+
+  <!-- 題ごとの詳細モーダル -->
+  <div id="detailModal" class="hidden fixed inset-0 z-[60] bg-black/75 flex items-end sm:items-center justify-center p-3">
+    <div class="bg-obsidian w-full max-w-md rounded-lg border-2 border-sand/50 p-4 space-y-3 text-zinc-100 max-h-[85vh] overflow-y-auto">
+      <div class="flex items-start justify-between gap-2 border-b border-zinc-800 pb-2">
+        <div class="min-w-0">
+          <div class="flex items-center gap-1.5 mb-1">
+            <span id="dmNo" class="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded-sm bg-sand text-void"></span>
+            <span id="dmRank" class="font-serif text-[10px] font-bold px-1.5 py-0.5 rounded-sm border"></span>
+          </div>
+          <h2 id="dmTitle" class="text-sm font-serif font-black text-white leading-snug"></h2>
+        </div>
+        <button id="dmCloseBtn" class="shrink-0 text-xs font-mono text-zinc-400 px-2 py-1 hover:text-white">閉じる</button>
+      </div>
+
+      <div class="grid grid-cols-3 gap-2 text-center font-mono tabular-nums text-xs">
+        <div class="bg-zinc-900 border border-zinc-800 rounded-sm py-2">
+          <div class="text-[9px] text-zinc-400">累計回数</div>
+          <div id="dmCount" class="text-sm font-extrabold text-sand">0回</div>
+        </div>
+        <div class="bg-zinc-900 border border-zinc-800 rounded-sm py-2">
+          <div class="text-[9px] text-zinc-400">〇回数</div>
+          <div id="dmOkCount" class="text-sm font-extrabold text-emerald-400">0回</div>
+        </div>
+        <div class="bg-zinc-900 border border-zinc-800 rounded-sm py-2">
+          <div class="text-[9px] text-zinc-400">次回予定</div>
+          <div id="dmNext" class="text-xs font-bold text-white mt-0.5">-</div>
+        </div>
+      </div>
+
+      <!-- 1行メモ -->
+      <div class="space-y-1">
+        <label class="text-[10px] font-serif text-zinc-400">1行弱点メモ（入力後、保存ボタンでスプレッドシートへ反映）</label>
+        <div class="flex gap-1.5">
+          <input id="dmMemo" type="text" placeholder="例：かっこ書き抜け・要件の順序" class="flex-1 text-xs rounded-sm border border-zinc-700 bg-void text-white px-2.5 py-1.5 focus:outline-none focus:border-sand" />
+          <button id="dmMemoSaveBtn" class="btn-brutal shrink-0 text-xs font-serif font-bold px-3 py-1.5 rounded-sm bg-sand text-void">保存</button>
+        </div>
+      </div>
+
+      <!-- 全履歴リスト -->
+      <div class="space-y-1.5">
+        <div class="text-[10px] font-serif font-bold text-zinc-400">回転履歴（新しい順 / 誤操作は取り消し可）</div>
+        <div id="dmLogList" class="space-y-1.5 max-h-56 overflow-y-auto"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="hidden fixed top-14 left-1/2 -translate-x-1/2 z-[70] bg-obsidian border border-sand text-sand text-xs font-serif font-bold tracking-[0.15em] px-4 py-2 rounded shadow-[0_0_25px_rgba(217,119,6,0.3)]"></div>
+
+<script>
+// training.html と同じ GAS Webアプリ URL
+const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbwMi6h6Wb9KksqkrdosrnQTDcRNSPOZQeDNrSRePiyKORAeyL1cB6DtT8TD6L33RFqOxg/exec';
+const CACHE_KEY = 'taxas_theory_gas_cache_v3';
+
+let master = [];
+let logs = [];
+let activeDates = [];
+let mode = 'normal';
+let rankFilter = 'ALL';
+let activeDetailId = null;
+
+// DOM
+const syncDot = document.getElementById('syncDot');
+const syncText = document.getElementById('syncText');
+const theoryListEl = document.getElementById('theoryList');
+const detailModal = document.getElementById('detailModal');
+
+function todayStr() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function addDays(dateStr, days) {
+  const d = new Date(dateStr + 'T00:00:00');
+  d.setDate(d.getDate() + days);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function shortDate(dateStr) {
+  if (!dateStr) return '';
+  return dateStr.length >= 10 ? dateStr.slice(5).replace('-', '/') : dateStr;
+}
+
+function setSyncState(state, text) {
+  syncText.textContent = text;
+  syncDot.className = 'inline-block w-2 h-2 rounded-full ' + (
+    state === 'ok' ? 'bg-emerald-600' :
+    state === 'loading' ? 'bg-sand animate-pulse' : 'bg-crimson'
+  );
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.remove('hidden');
+  setTimeout(() => t.classList.add('hidden'), 2200);
+}
+
+function saveCache() {
+  localStorage.setItem(CACHE_KEY, JSON.stringify({ master, logs, activeDates }));
+}
+
+function loadCache() {
+  try {
+    const raw = localStorage.getItem(CACHE_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw);
+    master = parsed.master || [];
+    logs = parsed.logs || [];
+    activeDates = parsed.activeDates || [];
+  } catch (_) {}
+}
+
+function calcStreak() {
+  const set = new Set(activeDates || []);
+  let cursor = todayStr();
+  if (!set.has(cursor)) {
+    cursor = addDays(cursor, -1);
+    if (!set.has(cursor)) return 0;
+  }
+  let streak = 0;
+  while (set.has(cursor)) {
+    streak++;
+    cursor = addDays(cursor, -1);
+  }
+  return streak;
+}
+
+function getPhaseLabel(totalReps) {
+  if (totalReps >= 150) return '完全制圧フェーズ';
+  if (totalReps >= 80) return '核心浸透フェーズ';
+  if (totalReps >= 30) return '基礎確立フェーズ';
+  return '初期潜入フェーズ';
+}
+
+async function fetchTheoryData() {
+  setSyncState('loading', '同期中');
+  try {
+    const res = await fetch(`${GAS_API_URL}?type=theory&t=${Date.now()}`);
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.error || '取得失敗');
+    master = data.master || [];
+    logs = data.logs || [];
+    activeDates = data.activeDates || [];
+    saveCache();
+    render();
+    if (activeDetailId && !detailModal.classList.contains('hidden')) {
+      renderDetailModal(activeDetailId);
+    }
+    setSyncState('ok', '同期済');
+  } catch (err) {
+    setSyncState('err', '未接続');
+    showToast('本部と通信失敗（ローカル表示）');
+  }
+}
+
+window.recordTheory = async (id, no, status) => {
+  setSyncState('loading', '送信中');
+  try {
+    const res = await fetch(GAS_API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({
+        action: 'theory_record',
+        id,
+        no,
+        status,
+        date: todayStr()
+      })
+    });
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.error || '保存失敗');
+    await fetchTheoryData();
+    showToast(`記録完了: ${no} [${status}]`);
+  } catch (err) {
+    setSyncState('err', '未送信');
+    showToast('送信エラー: ' + err.message);
+  }
+};
+
+window.undoTheoryLog = async (logId) => {
+  if (!confirm('この履歴を取り消しますか？')) return;
+  setSyncState('loading', '取消中');
+  try {
+    const res = await fetch(GAS_API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action: 'theory_undo', logId })
+    });
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.error || '取消失敗');
+    await fetchTheoryData();
+    showToast('履歴を取り消しました');
+  } catch (err) {
+    setSyncState('err', 'エラー');
+    showToast('取消エラー: ' + err.message);
+  }
+};
+
+async function saveMemo(id, no, memo) {
+  setSyncState('loading', '保存中');
+  try {
+    const res = await fetch(GAS_API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action: 'theory_memo', id, no, memo })
+    });
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.error || '保存失敗');
+    await fetchTheoryData();
+    showToast('メモを保存しました');
+  } catch (err) {
+    setSyncState('err', 'エラー');
+    showToast('メモ保存エラー: ' + err.message);
+  }
+}
+
+function rankBadgeClass(rank) {
+  if (rank === 'A') return 'border-crimson/40 bg-red-50 text-crimson';
+  if (rank === 'B') return 'border-sand/40 bg-amber-50 text-desert';
+  return 'border-stone-300 bg-paper text-stone-600';
+}
+
+function getLogsForId(id) {
+  return logs.filter(l => l.id === id);
+}
+
+function slotColorClass(status) {
+  if (status === '〇') return 'bg-emerald-50 border-emerald-400 text-emerald-800';
+  if (status === '△') return 'bg-amber-50 border-amber-400 text-desert';
+  if (status === '×') return 'bg-red-50 border-red-400 text-crimson';
+  return 'bg-stone-50 border-stone-200 text-stone-300';
+}
+
+function render() {
+  const today = todayStr();
+
+  let okCount = 0;
+  let totalReps = 0;
+  const rankTotal = { A: 0, B: 0, C: 0 };
+  const rankOk = { A: 0, B: 0, C: 0 };
+
+  master.forEach(item => {
+    const rk = item.rank;
+    if (rankTotal[rk] !== undefined) rankTotal[rk]++;
+    totalReps += Number(item.count || 0);
+    if (item.status === '〇') {
+      okCount++;
+      if (rankOk[rk] !== undefined) rankOk[rk]++;
+    }
+  });
+
+  const todayCheckedSet = new Set(logs.filter(l => l.date === today).map(l => l.id));
+
+  document.getElementById('todayCountEl').textContent = todayCheckedSet.size;
+  document.getElementById('totalRepsEl').textContent = totalReps;
+  document.getElementById('okCountEl').textContent = okCount;
+  document.getElementById('totalCountSuffix').textContent = `/${master.length || 49}`;
+  document.getElementById('streakEl').textContent = calcStreak();
+  document.getElementById('phaseBadge').textContent = getPhaseLabel(totalReps);
+
+  ['A','B','C'].forEach(rk => {
+    const pct = rankTotal[rk] ? Math.round((rankOk[rk] / rankTotal[rk]) * 100) : 0;
+    document.getElementById(`rank${rk}Text`).textContent = `${rankOk[rk]}/${rankTotal[rk]}`;
+    document.getElementById(`rank${rk}Bar`).style.width = `${pct}%`;
+  });
+
+  const hints = {
+    normal: '【通常作戦】未着手、または「次回予定日 ≦ 今日」の理論を表示中（〇=+14日 / △=+5日 / ×=+2日）。',
+    low: '【低負荷防衛】Aランクで未習得（未・×・△）のみ表示。柱を1行確認して押せば連続記録も守れます。',
+    all: '【全件確認】全理論を一覧表示中。8マス部分をタップすると題ごとの詳細・履歴取り消しが開きます。'
+  };
+  document.getElementById('modeHint').textContent = hints[mode];
+
+  if (!master.length) {
+    theoryListEl.innerHTML = `<div class="text-center text-xs font-serif text-stone-500 py-10 bg-white border border-stone-200 rounded-sm">TheoryMaster シートのデータを同期してください</div>`;
+    return;
+  }
+
+  const filtered = master.filter(item => {
+    if (rankFilter !== 'ALL' && item.rank !== rankFilter) return false;
+    if (mode === 'normal') return !item.nextDate || item.nextDate <= today;
+    if (mode === 'low') return item.rank === 'A' && item.status !== '〇';
+    return true;
+  });
+
+  if (!filtered.length) {
+    theoryListEl.innerHTML = `<div class="text-center text-xs font-serif text-stone-500 py-10 bg-white border border-stone-200 rounded-sm">本日の対象任務（理論）はすべて完了しました</div>`;
+    return;
+  }
+
+  theoryListEl.innerHTML = filtered.map(item => {
+    const itemLogs = getLogsForId(item.id);
+    const last8 = itemLogs.slice(-8);
+    const borderLeft = item.status === '〇' ? 'border-l-emerald-600' : item.status === '△' ? 'border-l-sand' : item.status === '×' ? 'border-l-crimson' : 'border-l-sand/60';
+
+    const slotsHtml = Array.from({ length: 8 }).map((_, idx) => {
+      const log = last8[idx];
+      if (log) {
+        return `<div class="flex flex-col items-center justify-center rounded-sm border py-0.5 ${slotColorClass(log.status)}">
+          <span class="text-[11px] font-black leading-none">${log.status}</span>
+          <span class="font-mono text-[8px] leading-tight opacity-80 tabular-nums">${shortDate(log.date)}</span>
+        </div>`;
+      }
+      return `<div class="flex flex-col items-center justify-center rounded-sm border border-stone-200 bg-stone-50 py-1.5 text-[9px] font-mono text-stone-300">-</div>`;
+    }).join('');
+
+    return `
+      <div class="bg-white rounded-sm border border-l-4 ${borderLeft} border-stone-200 shadow-sm p-3 space-y-2">
+        <div class="flex items-start justify-between gap-2">
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-1.5 mb-1 flex-wrap">
+              <span class="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-sm bg-ink text-sand tabular-nums">${item.no}</span>
+              <span class="text-[10px] font-serif font-bold px-1.5 py-0.5 rounded-sm border ${rankBadgeClass(item.rank)}">${item.rank}ランク</span>
+              <span class="text-[10px] font-mono text-stone-500 tabular-nums">累計 ${item.count || 0}回</span>
+              ${item.lastDate ? `<span class="text-[10px] font-mono text-stone-500 tabular-nums">前回 ${shortDate(item.lastDate)}</span>` : ''}
+            </div>
+            <h3 class="font-serif text-[13px] font-black text-ink leading-snug tracking-wide">${item.title}</h3>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0 pt-0.5">
+            ${['〇','△','×'].map(mark => {
+              const selected = item.status === mark;
+              const style =
+                mark === '〇' ? (selected ? 'bg-emerald-700 text-white border-emerald-700' : 'bg-white text-emerald-800 border-emerald-300') :
+                mark === '△' ? (selected ? 'bg-sand text-void border-sand' : 'bg-white text-desert border-amber-300') :
+                                 (selected ? 'bg-crimson text-white border-crimson' : 'bg-white text-crimson border-red-300');
+              return `<button onclick="recordTheory('${item.id}','${item.no}','${mark}')" class="w-8 h-8 rounded-full border text-sm font-black flex items-center justify-center active:scale-95 transition ${style}">${mark}</button>`;
+            }).join('')}
+          </div>
+        </div>
+
+        <!-- 8マス回転スロット（タップで詳細・履歴モーダル） -->
+        <button onclick="openDetailModal('${item.id}')" class="w-full text-left group">
+          <div class="grid grid-cols-8 gap-1">${slotsHtml}</div>
+          <div class="flex items-center justify-between text-[10px] text-stone-500 mt-1 px-0.5">
+            <span class="font-mono tabular-nums">${item.nextDate ? `次回予定: ${shortDate(item.nextDate)}` : '次回予定: 未設定'}</span>
+            <span class="font-serif font-bold text-sand group-hover:underline">詳細・履歴を見る →</span>
+          </div>
+        </button>
+      </div>`;
+  }).join('');
+}
+
+window.openDetailModal = (id) => {
+  activeDetailId = id;
+  renderDetailModal(id);
+  detailModal.classList.remove('hidden');
+};
+
+function renderDetailModal(id) {
+  const item = master.find(m => m.id === id);
+  if (!item) return;
+  const itemLogs = getLogsForId(id).slice().reverse();
+  const okNum = itemLogs.filter(l => l.status === '〇').length;
+
+  document.getElementById('dmNo').textContent = item.no;
+  document.getElementById('dmRank').textContent = `${item.rank}ランク`;
+  document.getElementById('dmRank').className = `font-serif text-[10px] font-bold px-1.5 py-0.5 rounded-sm border ${rankBadgeClass(item.rank)}`;
+  document.getElementById('dmTitle').textContent = item.title;
+  document.getElementById('dmCount').textContent = `${item.count || 0}回`;
+  document.getElementById('dmOkCount').textContent = `${okNum}回`;
+  document.getElementById('dmNext').textContent = item.nextDate ? shortDate(item.nextDate) : '-';
+  document.getElementById('dmMemo').value = item.memo || '';
+
+  const listEl = document.getElementById('dmLogList');
+  if (!itemLogs.length) {
+    listEl.innerHTML = `<div class="text-xs font-serif text-zinc-500 text-center py-4 border border-zinc-800 rounded-sm">まだ履歴はありません</div>`;
+    return;
+  }
+
+  listEl.innerHTML = itemLogs.map(l => {
+    const badge = l.status === '〇' ? 'bg-emerald-700 text-white' : l.status === '△' ? 'bg-sand text-void' : 'bg-crimson text-white';
+    return `
+      <div class="flex items-center justify-between bg-zinc-900 border border-zinc-800 rounded-sm px-2.5 py-1.5 text-xs">
+        <div class="flex items-center gap-2 font-mono tabular-nums">
+          <span class="w-5 h-5 rounded-full text-[11px] font-black flex items-center justify-center ${badge}">${l.status}</span>
+          <span class="text-zinc-200">${l.date}</span>
+        </div>
+        <button onclick="undoTheoryLog('${l.logId}')" class="text-[10px] font-serif text-rose-400 border border-rose-800/60 rounded-sm px-2 py-0.5 hover:bg-rose-900/50">
+          取消
+        </button>
+      </div>`;
+  }).join('');
+}
+
+document.getElementById('dmCloseBtn').addEventListener('click', () => {
+  detailModal.classList.add('hidden');
+  activeDetailId = null;
+});
+
+document.getElementById('dmMemoSaveBtn').addEventListener('click', () => {
+  if (!activeDetailId) return;
+  const item = master.find(m => m.id === activeDetailId);
+  if (!item) return;
+  const memo = document.getElementById('dmMemo').value;
+  saveMemo(item.id, item.no, memo);
+});
+
+document.querySelectorAll('.mode-tab').forEach(btn => {
+  btn.addEventListener('click', () => {
+    mode = btn.dataset.mode;
+    document.querySelectorAll('.mode-tab').forEach(b => {
+      const on = b === btn;
+      b.className = `mode-tab py-1.5 text-[11px] font-serif font-black tracking-wider rounded-sm border ${on ? 'border-ink bg-ink text-white' : 'border-stone-300 bg-white text-stone-600'}`;
+    });
+    render();
+  });
+});
+
+document.querySelectorAll('.rk-tab').forEach(btn => {
+  btn.addEventListener('click', () => {
+    rankFilter = btn.dataset.rank;
+    document.querySelectorAll('.rk-tab').forEach(b => {
+      const on = b === btn;
+      b.className = `rk-tab shrink-0 px-2.5 py-1 text-[11px] font-serif font-bold rounded border ${on ? 'border-ink bg-ink text-white' : 'border-stone-300 bg-white text-stone-600'}`;
+    });
+    render();
+  });
+});
+
+document.getElementById('syncBtn').addEventListener('click', fetchTheoryData);
+
+// Init
+loadCache();
+if (master.length) render();
+fetchTheoryData();
+</script>
+</body>
+</html>

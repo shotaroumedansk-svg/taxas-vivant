@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>梅田家 特別会計・管理ツール（お祝い / 立替金 / お年玉）</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&family=Noto+Sans+JP:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Noto Sans JP', 'Inter', sans-serif; background-color: #09090b; color: #f4f4f5; }
+    .mono { font-family: 'JetBrains Mono', monospace; }
+    .card { background: #121215; border: 1px solid #27272a; }
+    .accent-amber { color: #f59e0b; }
+    .badge-amber { background: rgba(245, 158, 11, 0.14); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.35); }
+    .badge-emerald { background: rgba(16, 185, 129, 0.14); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.35); }
+    .badge-rose { background: rgba(225, 29, 72, 0.14); color: #fb7185; border: 1px solid rgba(225, 29, 72, 0.35); }
+    .badge-sky { background: rgba(14, 165, 233, 0.14); color: #38bdf8; border: 1px solid rgba(14, 165, 233, 0.35); }
+  </style>
+</head>
+<body class="min-h-screen pb-16">
+  <!-- Header -->
+  <header class="sticky top-0 z-30 border-b border-zinc-800 bg-zinc-950/90 backdrop-blur">
+    <div class="max-w-5xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-8 h-8 rounded bg-amber-600/20 border border-amber-500/50 flex items-center justify-center text-amber-400 font-bold text-sm mono">UM</div>
+        <div>
+          <h1 class="text-sm sm:text-base font-bold tracking-wide text-zinc-100">梅田家 特別会計・管理ツール</h1>
+          <p class="text-[11px] text-zinc-400 mono">SEPARATE LEDGER // GIFT · ADVANCE · OTOSHIDAMA</p>
+        </div>
+      </div>
+      <nav class="flex gap-1 bg-zinc-900 p-1 rounded-lg border border-zinc-800">
+        <button onclick="switchTab('gift')" id="tab-gift" class="px-3 py-1.5 rounded-md text-xs font-semibold transition">お祝い・内祝い</button>
+        <button onclick="switchTab('advance')" id="tab-advance" class="px-3 py-1.5 rounded-md text-xs font-semibold transition">立替金管理</button>
+        <button onclick="switchTab('otoshidama')" id="tab-otoshidama" class="px-3 py-1.5 rounded-md text-xs font-semibold transition">お年玉管理</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="max-w-5xl mx-auto px-4 pt-6 space-y-6">
+    <!-- ==================== 1. お祝い・内祝い管理 ==================== -->
+    <section id="panel-gift" class="space-y-5">
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div class="card rounded-xl p-4">
+          <p class="text-[11px] text-zinc-400">受取総額（別会計）</p>
+          <p id="gift-total-in" class="text-xl font-bold mono text-emerald-400 mt-1">¥0</p>
+        </div>
+        <div class="card rounded-xl p-4">
+          <p class="text-[11px] text-zinc-400">内祝い・お返し総額</p>
+          <p id="gift-total-out" class="text-xl font-bold mono text-rose-400 mt-1">¥0</p>
+        </div>
+        <div class="card rounded-xl p-4 border-amber-500/40">
+          <p class="text-[11px] text-amber-400 font-semibold">別会計 残高</p>
+          <p id="gift-balance" class="text-xl font-bold mono text-amber-400 mt-1">¥0</p>
+        </div>
+        <div class="card rounded-xl p-4">
+          <p class="text-[11px] text-zinc-400">未返礼件数</p>
+          <p id="gift-unreturned" class="text-xl font-bold mono text-zinc-100 mt-1">0件</p>
+        </div>
+      </div>
+
+      <!-- 登録フォーム -->
+      <div class="card rounded-xl p-4 space-y-3">
+        <h2 class="text-xs font-bold text-amber-400 uppercase tracking-wider">＋ お祝いを受け取る／内祝いを記録する</h2>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+          <input id="g-date" type="date" class="bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-2 text-zinc-100" />
+          <input id="g-from" type="text" placeholder="相手先（例：所長、梅田 昌之介）" class="bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-2 text-zinc-100" />
+          <input id="g-event" type="text" placeholder="区分（例：出産祝い、お宮参り）" class="bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-2 text-zinc-100" />
+          <input id="g-amount" type="number" placeholder="受取金額（円）" class="bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-2 text-zinc-100 mono" />
+          <input id="g-ret-date" type="date" class="bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-2 text-zinc-100" title="お返し日" />
+          <input id="g-ret-amount" type="number" placeholder="お返し金額（円・未返礼なら空欄）" class="bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-2 text-zinc-100 mono" />
+          <input id="g-ret-item" type="text" placeholder="お返し商品名（例：カタログギフト、今治タオル）" class="bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-2 text-zinc-100 sm:col-span-2" />
+          <input id="g-ret-url" type="url" placeholder="商品URL（https://...）" class="bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-2 text-zinc-100" />
+        </div>
+        <div class="flex justify-end">
+          <button onclick="addGift()" class="bg-amber-600 hover:bg-amber-500 text-zinc-950 font-bold text-xs px-4 py-2 rounded-lg transition">記録を追加</button>
+        </div>
+      </div>
+
+      <!-- 一覧 -->
+      <div class="card rounded-xl overflow-hidden">
+        <div class="px-4 py-3 border-b border-zinc-800 flex items-center justify-between">
+          <h3 class="text-xs font-bold text-zinc-200">お祝い・内祝い台帳（別会計管理）</h3>
+          <div class="flex gap-1.5 text-[11px]">
+            <button onclick="setGiftFilter('all')" class="px-2.5 py-1 rounded bg-zinc-800 text-zinc-200">すべて</button>
+            <button onclick="setGiftFilter('unreturned')" class="px-2.5 py-1 rounded bg-rose-950/60 text-rose-300 border border-rose-800/50">未返礼のみ</button>
+          </div>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-xs text-left">
+            <thead class="bg-zinc-900/70 text-zinc-400 border-b border-zinc-800">
+              <tr>
+                <th class="px-4 py-2.5">受取日 / 相手</th>
+                <th class="px-4 py-2.5">内容</th>
+                <th class="px-4 py-2.5 text-right">受取額</th>
+                <th class="px-4 py-2.5">お返し状況・商品 / URL</th>
+                <th class="px-4 py-2.5 text-right">お返し額</th>
+                <th class="px-4 py-2.5 text-center">操作</th>
+              </tr>
+            </thead>
+            <tbody id="gift-tbody" class="divide-y divide-zinc-800/80"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 2. 立替金管理 ==================== -->
+    <section id="panel-advance" class="hidden space-y-5">
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div class="card rounded-xl p-4 border-rose-500/40">
+          <p class="text-[11px] text-rose-400 font-semibold">未精算 合計</p>
+          <p id="adv-total-unpaid" class="text-xl font-bold mono text-rose-400 mt-1">¥0</p>
+        </div>
+        <div class="card rounded-xl p-4">
+          <p class="text-[11px] text-zinc-400">消防団（13部）未精算</p>
+          <p id="adv-fire" class="text-xl font-bold mono text-amber-400 mt-1">¥0</p>
+        </div>
+        <div class="card rounded-xl p-4">
+          <p class="text-[11px] text-zinc-400">小野校区 未精算</p>
+          <p id="adv-ono" class="text-xl font-bold mono text-sky-400 mt-1">¥0</p>
+        </div>
+        <div class="card rounded-xl p-4">
+          <p class="text-[11px] text-zinc-400">その他 未精算</p>
+          <p id="adv-other" class="text-xl font-bold mono text-zinc-200 mt-1">¥0</p>
+        </div>
+      </div>
+
+      <!-- 登録フォーム -->
+      <div class="card rounded-xl p-4 space-y-3">
+        <h2 class="text-xs font-bold text-amber-400 uppercase tracking-wider">＋ 立替金を登録</h2>
+        <div class="grid grid-cols-1 sm:grid-cols-4 gap-2.5 text-xs">
+          <input id="a-date" type="date" class="bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-2 text-zinc-100" />
+          <select id="a-group" class="bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-2 text-zinc-100">
+            <option value="消防団（13部）">消防団（13部）</option>
+            <option value="小野校区">小野校区</option>
+            <option value="その他">その他</option>
+          </select>
+          <input id="a-amount" type="number" placeholder="立替金額（円）" class="bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-2 text-zinc-100 mono" />
+          <input id="a-memo" type="text" placeholder="内容（例：歳末夜警 飲料代）" class="bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-2 text-zinc-100" />
+        </div>
+        <div class="flex justify-end">
+          <button onclick="addAdvance()" class="bg-amber-600 hover:bg-amber-500 text-zinc-950 font-bold text-xs px-4 py-2 rounded-lg transition">立替金を登録</button>
+        </div>
+      </div>
+
+      <!-- 一覧 -->
+      <div class="card rounded-xl overflow-hidden">
+        <div class="px-4 py-3 border-b border-zinc-800 flex items-center justify-between">
+          <h3 class="text-xs font-bold text-zinc-200">立替金一覧（精算消込）</h3>
+          <div class="flex gap-1.5 text-[11px]">
+            <button onclick="setAdvFilter('all')" class="px-2.5 py-1 rounded bg-zinc-800 text-zinc-200">すべて</button>
+            <button onclick="setAdvFilter('unpaid')" class="px-2.5 py-1 rounded bg-rose-950/60 text-rose-300 border border-rose-800/50">未精算のみ</button>
+          </div>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-xs text-left">
+            <thead class="bg-zinc-900/70 text-zinc-400 border-b border-zinc-800">
+              <tr>
+                <th class="px-4 py-2.5">発生日</th>
+                <th class="px-4 py-2.5">団体・区分</th>
+                <th class="px-4 py-2.5">内容</th>
+                <th class="px-4 py-2.5 text-right">金額</th>
+                <th class="px-4 py-2.5 text-center">状態（タップで消込）</th>
+                <th class="px-4 py-2.5 text-center">削除</th>
+              </tr>
+            </thead>
+            <tbody id="adv-tbody" class="divide-y divide-zinc-800/80"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 3. お年玉管理 ==================== -->
+    <section id="panel-otoshidama" class="hidden space-y-5">
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div class="card rounded-xl p-4">
+          <p class="text-[11px] text-zinc-400">渡した総額（累計）</p>
+          <p id="oto-given-total" class="text-xl font-bold mono text-rose-400 mt-1">¥0</p>
+        </div>
+        <div class="card rounded-xl p-4">
+          <p class="text-[11px] text-zinc-400">倖大 もらった累計</p>
+          <p id="oto-kota-total" class="text-xl font-bold mono text-sky-400 mt-1">¥0</p>
+        </div>
+        <div class="card rounded-xl p-4">
+          <p class="text-[11px] text-zinc-400">ゆずは もらった累計</p>
+          <p id="oto-yuzuha-total" class="text-xl font-bold mono text-emerald-400 mt-1">¥0</p>
+        </div>
+        <div class="card rounded-xl p-4 border-amber-500/40">
+          <p class="text-[11px] text-amber-400 font-semibold">姉弟 受取合計</p>
+          <p id="oto-recv-total" class="text-xl font-bold mono text-amber-400 mt-1">¥0</p>
+        </div>
+      </div>
+
+      <!-- 渡した記録 -->
+      <div class="card rounded-xl p-4 space-y-3">
+        <h2 class="text-xs font-bold text-rose-400 uppercase tracking-wider">▲ 渡したお年玉を記録（年別・年齢別管理）</h2>
+        <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5 text-xs">
+          <input id="og-year" type="number" value="2027" class="bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-2 text-zinc-100 mono" />
+          <input id="og-name" type="text" placeholder="相手の名前" class="bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-2 text-zinc-100" />
+          <input id="og-rel" type="text" placeholder="関係（甥・姪など）" class="bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-2 text-zinc-100" />
+          <input id="og-age" type="number" placeholder="当時の年齢" class="bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-2 text-zinc-100 mono" />
+          <input id="og-amount" type="number" placeholder="金額（円）" class="bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-2 text-zinc-100 mono" />
+        </div>
+        <div class="flex justify-end">
+          <button onclick="addOtoGiven()" class="bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs px-4 py-2 rounded-lg transition">渡した記録を追加</button>
+        </div>
+        <div class="overflow-x-auto pt-1">
+          <table class="w-full text-xs text-left">
+            <thead class="bg-zinc-900/70 text-zinc-400 border-b border-zinc-800">
+              <tr>
+                <th class="px-3 py-2">年</th>
+                <th class="px-3 py-2">相手</th>
+                <th class="px-3 py-2">関係</th>
+                <th class="px-3 py-2 text-right">年齢</th>
+                <th class="px-3 py-2 text-right">金額</th>
+                <th class="px-3 py-2 text-center">削除</th>
+              </tr>
+            </thead>
+            <tbody id="oto-given-tbody" class="divide-y divide-zinc-800/80"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- もらった記録 -->
+      <div class="card rounded-xl p-4 space-y-3">
+        <h2 class="text-xs font-bold text-emerald-400 uppercase tracking-wider">▼ もらったお年玉を記録（倖大・ゆずは別）</h2>
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+          <input id="or-date" type="date" class="bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-2 text-zinc-100" />
+          <select id="or-child" class="bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-2 text-zinc-100">
+            <option value="倖大">倖大（こうちゃん）</option>
+            <option value="ゆずは">ゆずは</option>
+          </select>
+          <input id="or-from" type="text" placeholder="誰から（例：義母、両親）" class="bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-2 text-zinc-100" />
+          <input id="or-amount" type="number" placeholder="金額（円）" class="bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-2 text-zinc-100 mono" />
+        </div>
+        <div class="flex justify-end">
+          <button onclick="addOtoRecv()" class="bg-emerald-600 hover:bg-emerald-500 text-zinc-950 font-bold text-xs px-4 py-2 rounded-lg transition">受取記録を追加</button>
+        </div>
+        <div class="overflow-x-auto pt-1">
+          <table class="w-full text-xs text-left">
+            <thead class="bg-zinc-900/70 text-zinc-400 border-b border-zinc-800">
+              <tr>
+                <th class="px-3 py-2">受取日</th>
+                <th class="px-3 py-2">対象</th>
+                <th class="px-3 py-2">誰から</th>
+                <th class="px-3 py-2 text-right">金額</th>
+                <th class="px-3 py-2 text-center">削除</th>
+              </tr>
+            </thead>
+            <tbody id="oto-recv-tbody" class="divide-y divide-zinc-800/80"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const fmt = n => '¥' + Number(n || 0).toLocaleString('ja-JP');
+    const today = () => new Date().toISOString().slice(0, 10);
+
+    // 初期サンプルデータ（既存のCSVの項目を反映）
+    let gifts = [
+      { id: 1, date: '2026-07-17', from: '梅田 昌之介', event: '出産祝い', amount: 300000, retDate: '', retAmount: 0, retItem: '', retUrl: '' },
+      { id: 2, date: '2026-07-17', from: '両親', event: 'お宮参り', amount: 30000, retDate: '2026-08-05', retAmount: 10000, retItem: '今治タオル ギフトセット', retUrl: 'https://example.com/item1' },
+      { id: 3, date: '2026-07-31', from: '所長', event: '出産祝い', amount: 10000, retDate: '2026-08-12', retAmount: 3500, retItem: '焼き菓子詰め合わせ', retUrl: 'https://example.com/item2' }
+    ];
+    let giftFilter = 'all';
+
+    let advances = [
+      { id: 1, date: '2026-12-18', group: '消防団（13部）', memo: '歳末夜警 飲料・カイロ代', amount: 6480, paid: false },
+      { id: 2, date: '2026-11-20', group: '小野校区', memo: '写真コンテスト 印刷用紙代', amount: 3200, paid: false },
+      { id: 3, date: '2026-10-15', group: 'その他', memo: '地域行事 電池・文具', amount: 1580, paid: true }
+    ];
+    let advFilter = 'all';
+
+    let otoGiven = [
+      { id: 1, year: 2026, name: '甥っ子A', rel: '甥', age: 8, amount: 3000 },
+      { id: 2, year: 2026, name: '姪っ子B', rel: '姪', age: 5, amount: 2000 }
+    ];
+    let otoRecv = [
+      { id: 1, date: '2026-01-02', child: '倖大', from: '義母', amount: 10000 },
+      { id: 2, date: '2026-01-03', child: '倖大', from: '実母', amount: 10000 },
+      { id: 3, date: '2026-01-02', child: 'ゆずは', from: '義母', amount: 5000 }
+    ];
+
+    function switchTab(tab) {
+      ['gift', 'advance', 'otoshidama'].forEach(t => {
+        document.getElementById('panel-' + t).classList.toggle('hidden', t !== tab);
+        const btn = document.getElementById('tab-' + t);
+        if (t === tab) {
+          btn.className = 'px-3 py-1.5 rounded-md text-xs font-semibold bg-amber-600 text-zinc-950 transition';
+        } else {
+          btn.className = 'px-3 py-1.5 rounded-md text-xs font-semibold text-zinc-400 hover:text-zinc-100 transition';
+        }
+      });
+    }
+
+    // --- 1. お祝い・内祝い ---
+    function setGiftFilter(f) { giftFilter = f; renderGifts(); }
+    function addGift() {
+      const date = document.getElementById('g-date').value || today();
+      const from = document.getElementById('g-from').value.trim();
+      const event = document.getElementById('g-event').value.trim() || 'お祝い';
+      const amount = Number(document.getElementById('g-amount').value || 0);
+      const retDate = document.getElementById('g-ret-date').value;
+      const retAmount = Number(document.getElementById('g-ret-amount').value || 0);
+      const retItem = document.getElementById('g-ret-item').value.trim();
+      const retUrl = document.getElementById('g-ret-url').value.trim();
+      if (!from || amount <= 0) return alert('相手先と受取金額を入力してください');
+      gifts.unshift({ id: Date.now(), date, from, event, amount, retDate, retAmount, retItem, retUrl });
+      ['g-from','g-event','g-amount','g-ret-date','g-ret-amount','g-ret-item','g-ret-url'].forEach(id => document.getElementById(id).value = '');
+      renderGifts();
+    }
+    function delGift(id) { gifts = gifts.filter(g => g.id !== id); renderGifts(); }
+    function renderGifts() {
+      const totalIn = gifts.reduce((s, g) => s + g.amount, 0);
+      const totalOut = gifts.reduce((s, g) => s + g.retAmount, 0);
+      const unret = gifts.filter(g => !g.retAmount).length;
+      document.getElementById('gift-total-in').textContent = fmt(totalIn);
+      document.getElementById('gift-total-out').textContent = fmt(totalOut);
+      document.getElementById('gift-balance').textContent = fmt(totalIn - totalOut);
+      document.getElementById('gift-unreturned').textContent = `${unret}件`;
+
+      const list = giftFilter === 'unreturned' ? gifts.filter(g => !g.retAmount) : gifts;
+      document.getElementById('gift-tbody').innerHTML = list.map(g => `
+        <tr class="hover:bg-zinc-900/50">
+          <td class="px-4 py-3">
+            <div class="mono text-[11px] text-zinc-400">${g.date}</div>
+            <div class="font-semibold text-zinc-100">${g.from}</div>
+          </td>
+          <td class="px-4 py-3"><span class="badge-amber px-2 py-0.5 rounded text-[11px]">${g.event}</span></td>
+          <td class="px-4 py-3 text-right mono font-semibold text-emerald-400">${fmt(g.amount)}</td>
+          <td class="px-4 py-3">
+            ${g.retAmount > 0
+              ? `<div class="text-emerald-300 text-[11px] mono">${g.retDate || '日付未入力'} 返礼済</div>
+                 <div class="text-zinc-200">${g.retItem || '商品名未入力'}
+                   ${g.retUrl ? `<a href="${g.retUrl}" target="_blank" class="ml-1 text-sky-400 underline text-[11px]">商品URL↗</a>` : ''}
+                 </div>`
+              : `<span class="badge-rose px-2 py-0.5 rounded text-[11px]">未返礼</span>`}
+          </td>
+          <td class="px-4 py-3 text-right mono text-rose-300">${g.retAmount > 0 ? fmt(g.retAmount) : '-'}</td>
+          <td class="px-4 py-3 text-center"><button onclick="delGift(${g.id})" class="text-zinc-500 hover:text-rose-400">削除</button></td>
+        </tr>`).join('');
+    }
+
+    // --- 2. 立替金 ---
+    function setAdvFilter(f) { advFilter = f; renderAdvances(); }
+    function addAdvance() {
+      const date = document.getElementById('a-date').value || today();
+      const group = document.getElementById('a-group').value;
+      const amount = Number(document.getElementById('a-amount').value || 0);
+      const memo = document.getElementById('a-memo').value.trim();
+      if (!memo || amount <= 0) return alert('内容と金額を入力してください');
+      advances.unshift({ id: Date.now(), date, group, memo, amount, paid: false });
+      document.getElementById('a-amount').value = '';
+      document.getElementById('a-memo').value = '';
+      renderAdvances();
+    }
+    function toggleAdv(id) {
+      const item = advances.find(a => a.id === id);
+      if (item) item.paid = !item.paid;
+      renderAdvances();
+    }
+    function delAdv(id) { advances = advances.filter(a => a.id !== id); renderAdvances(); }
+    function renderAdvances() {
+      const unpaid = advances.filter(a => !a.paid);
+      const sum = arr => arr.reduce((s, a) => s + a.amount, 0);
+      document.getElementById('adv-total-unpaid').textContent = fmt(sum(unpaid));
+      document.getElementById('adv-fire').textContent = fmt(sum(unpaid.filter(a => a.group === '消防団（13部）')));
+      document.getElementById('adv-ono').textContent = fmt(sum(unpaid.filter(a => a.group === '小野校区')));
+      document.getElementById('adv-other').textContent = fmt(sum(unpaid.filter(a => a.group === 'その他')));
+
+      const list = advFilter === 'unpaid' ? unpaid : advances;
+      document.getElementById('adv-tbody').innerHTML = list.map(a => `
+        <tr class="hover:bg-zinc-900/50 ${a.paid ? 'opacity-60' : ''}">
+          <td class="px-4 py-3 mono text-zinc-400">${a.date}</td>
+          <td class="px-4 py-3"><span class="${a.group.includes('消防') ? 'badge-amber' : a.group.includes('校区') ? 'badge-sky' : 'badge-emerald'} px-2 py-0.5 rounded text-[11px]">${a.group}</span></td>
+          <td class="px-4 py-3 font-medium">${a.memo}</td>
+          <td class="px-4 py-3 text-right mono font-semibold">${fmt(a.amount)}</td>
+          <td class="px-4 py-3 text-center">
+            <button onclick="toggleAdv(${a.id})" class="px-2.5 py-1 rounded text-[11px] font-semibold ${a.paid ? 'badge-emerald' : 'badge-rose'}">
+              ${a.paid ? '✓ 精算済' : '未精算（消込）'}
+            </button>
+          </td>
+          <td class="px-4 py-3 text-center"><button onclick="delAdv(${a.id})" class="text-zinc-500 hover:text-rose-400">削除</button></td>
+        </tr>`).join('');
+    }
+
+    // --- 3. お年玉 ---
+    function addOtoGiven() {
+      const year = Number(document.getElementById('og-year').value || 2027);
+      const name = document.getElementById('og-name').value.trim();
+      const rel = document.getElementById('og-rel').value.trim() || '-';
+      const age = Number(document.getElementById('og-age').value || 0);
+      const amount = Number(document.getElementById('og-amount').value || 0);
+      if (!name || amount <= 0) return alert('相手と金額を入力してください');
+      otoGiven.unshift({ id: Date.now(), year, name, rel, age, amount });
+      ['og-name','og-rel','og-age','og-amount'].forEach(id => document.getElementById(id).value = '');
+      renderOto();
+    }
+    function delOtoGiven(id) { otoGiven = otoGiven.filter(x => x.id !== id); renderOto(); }
+    function addOtoRecv() {
+      const date = document.getElementById('or-date').value || today();
+      const child = document.getElementById('or-child').value;
+      const from = document.getElementById('or-from').value.trim();
+      const amount = Number(document.getElementById('or-amount').value || 0);
+      if (!from || amount <= 0) return alert('誰からと金額を入力してください');
+      otoRecv.unshift({ id: Date.now(), date, child, from, amount });
+      document.getElementById('or-from').value = '';
+      document.getElementById('or-amount').value = '';
+      renderOto();
+    }
+    function delOtoRecv(id) { otoRecv = otoRecv.filter(x => x.id !== id); renderOto(); }
+    function renderOto() {
+      const sum = arr => arr.reduce((s, x) => s + x.amount, 0);
+      const kSum = sum(otoRecv.filter(x => x.child === '倖大'));
+      const ySum = sum(otoRecv.filter(x => x.child === 'ゆずは'));
+      document.getElementById('oto-given-total').textContent = fmt(sum(otoGiven));
+      document.getElementById('oto-kota-total').textContent = fmt(kSum);
+      document.getElementById('oto-yuzuha-total').textContent = fmt(ySum);
+      document.getElementById('oto-recv-total').textContent = fmt(kSum + ySum);
+
+      document.getElementById('oto-given-tbody').innerHTML = otoGiven.map(x => `
+        <tr class="hover:bg-zinc-900/50">
+          <td class="px-3 py-2 mono text-amber-400 font-semibold">${x.year}年</td>
+          <td class="px-3 py-2 font-medium">${x.name}</td>
+          <td class="px-3 py-2 text-zinc-400">${x.rel}</td>
+          <td class="px-3 py-2 text-right mono">${x.age}歳</td>
+          <td class="px-3 py-2 text-right mono text-rose-300 font-semibold">${fmt(x.amount)}</td>
+          <td class="px-3 py-2 text-center"><button onclick="delOtoGiven(${x.id})" class="text-zinc-500 hover:text-rose-400">削除</button></td>
+        </tr>`).join('');
+
+      document.getElementById('oto-recv-tbody').innerHTML = otoRecv.map(x => `
+        <tr class="hover:bg-zinc-900/50">
+          <td class="px-3 py-2 mono text-zinc-400">${x.date}</td>
+          <td class="px-3 py-2"><span class="${x.child === '倖大' ? 'badge-sky' : 'badge-emerald'} px-2 py-0.5 rounded text-[11px]">${x.child}</span></td>
+          <td class="px-3 py-2 font-medium">${x.from}</td>
+          <td class="px-3 py-2 text-right mono text-emerald-400 font-semibold">${fmt(x.amount)}</td>
+          <td class="px-3 py-2 text-center"><button onclick="delOtoRecv(${x.id})" class="text-zinc-500 hover:text-rose-400">削除</button></td>
+        </tr>`).join('');
+    }
+
+    // 初期表示
+    document.getElementById('g-date').value = today();
+    document.getElementById('a-date').value = today();
+    document.getElementById('or-date').value = today();
+    switchTab('gift');
+    renderGifts();
+    renderAdvances();
+    renderOto();
+  </script>
+</body>
+</html>

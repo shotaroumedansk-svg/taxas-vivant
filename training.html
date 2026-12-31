@@ -1,0 +1,1039 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>TAXAS // 別班・作戦指令タイマー</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;700;800&family=Noto+Sans+JP:wght@400;500;700;900&family=Noto+Serif+JP:wght@600;900&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            mono: ['"JetBrains Mono"', 'monospace'],
+            sans: ['"Noto Sans JP"', 'sans-serif'],
+            serif: ['"Noto Serif JP"', 'serif'],
+          },
+          colors: {
+            void: '#040404',
+            obsidian: '#0A0908',
+            crimson: '#DC2626',
+            sand: '#D97706',
+            desert: '#78350F',
+            paper: '#F6F4EF',
+            ink: '#1C1917',
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      background-color: #F6F4EF;
+      color: #1C1917;
+      font-family: "Noto Sans JP", -apple-system, BlinkMacSystemFont, sans-serif;
+      padding-bottom: 112px;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    .scanlines {
+      background: linear-gradient(
+        to bottom,
+        rgba(255,255,255,0),
+        rgba(255,255,255,0) 50%,
+        rgba(0,0,0,0.3) 50%,
+        rgba(0,0,0,0.3)
+      );
+      background-size: 100% 3px;
+      pointer-events: none;
+    }
+
+    @keyframes crimson-pulse {
+      0%, 100% {
+        box-shadow: 0 0 25px rgba(220, 38, 38, 0.18), inset 0 0 25px rgba(217, 119, 6, 0.08);
+        border-color: rgba(220, 38, 38, 0.65);
+      }
+      50% {
+        box-shadow: 0 0 60px rgba(220, 38, 38, 0.48), inset 0 0 40px rgba(220, 38, 38, 0.25);
+        border-color: rgba(220, 38, 38, 1);
+      }
+    }
+    .is-running-ring { animation: crimson-pulse 1.2s infinite cubic-bezier(0.4, 0, 0.6, 1); }
+
+    @keyframes over-bg-pulse {
+      0%, 100% { background-color: #040404; }
+      50% { background-color: #2b0707; }
+    }
+    .is-overtime-bg { animation: over-bg-pulse 1.1s infinite ease-in-out; }
+
+    @keyframes radar-spin {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    .radar-active { animation: radar-spin 20s linear infinite; }
+
+    .digit-glow-active { text-shadow: 0 0 30px rgba(220, 38, 38, 0.65); }
+    .btn-brutal { transition: all 0.15s cubic-bezier(0.2, 0, 0, 1); }
+    .btn-brutal:active { transform: scale(0.96); }
+  </style>
+</head>
+<body class="min-h-screen">
+
+  <!-- Header -->
+  <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b-2 border-sand/40 px-4 pt-3 pb-2.5 shadow-sm">
+    <div class="max-w-lg mx-auto">
+      <div class="flex items-center justify-between mb-2">
+        <div>
+          <p class="font-mono text-[10px] font-bold tracking-[0.25em] text-sand">BEPPAN // TAXAS</p>
+          <h1 class="font-serif text-base font-black tracking-wider text-ink">TAC 問題マスター</h1>
+        </div>
+        <button id="syncBtn" class="text-xs font-serif font-bold px-2.5 py-1.5 rounded border border-stone-300 bg-paper text-ink active:bg-stone-200 flex items-center gap-1.5">
+          <span id="syncDot" class="inline-block w-2 h-2 rounded-full bg-stone-400"></span>
+          <span id="syncText">同期</span>
+        </button>
+      </div>
+
+      <!-- 本日の完了数・累計時間カウンター -->
+      <div class="flex items-center justify-between bg-obsidian text-paper rounded-sm px-3 py-1.5 mb-2 border-l-4 border-sand">
+        <span class="font-serif text-[11px] font-bold tracking-widest text-sand">本日実績</span>
+        <div class="font-mono text-xs font-bold tabular-nums flex items-center gap-3">
+          <span>完了: <strong id="todayCountEl" class="text-white">0</strong> 問</span>
+          <span class="text-zinc-600">|</span>
+          <span>累計: <strong id="todayTimeEl" class="text-sand">0分</strong></span>
+        </div>
+      </div>
+
+      <!-- ビュー切り替えタブ（問題一覧 / 作戦履歴） -->
+      <div class="grid grid-cols-2 gap-1.5 mb-2">
+        <button id="viewTasksBtn" class="py-1.5 text-xs font-serif font-black tracking-widest rounded-sm border border-ink bg-ink text-white">
+          問題一覧
+        </button>
+        <button id="viewLogsBtn" class="py-1.5 text-xs font-serif font-black tracking-widest rounded-sm border border-stone-300 bg-white text-stone-600">
+          作戦履歴 (<span id="logCountBadge">0</span>)
+        </button>
+      </div>
+
+      <!-- 問題一覧用フィルター群 -->
+      <div id="tasksFilterPanel">
+        <div class="grid grid-cols-2 gap-1.5 mb-2">
+          <select id="subjectSelect" class="text-xs font-serif font-bold py-1.5 px-2 rounded border border-stone-300 bg-paper text-ink focus:outline-none focus:border-sand">
+            <option value="ALL">すべての科目</option>
+          </select>
+          <select id="materialSelect" class="text-xs font-serif font-bold py-1.5 px-2 rounded border border-stone-300 bg-paper text-ink focus:outline-none focus:border-sand">
+            <option value="ALL">すべての教材</option>
+          </select>
+        </div>
+
+        <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1" id="statusFilters">
+          <button data-st="ALL" class="st-tab shrink-0 px-2.5 py-1 text-[11px] font-serif font-bold rounded border border-ink bg-ink text-white">すべて</button>
+          <button data-st="TODO" class="st-tab shrink-0 px-2.5 py-1 text-[11px] font-serif font-bold rounded border border-stone-300 bg-white text-stone-600">未着手</button>
+          <button data-st="RETRY" class="st-tab shrink-0 px-2.5 py-1 text-[11px] font-serif font-bold rounded border border-stone-300 bg-white text-stone-600">×・△のみ</button>
+          <button data-st="X" class="st-tab shrink-0 px-2.5 py-1 text-[11px] font-serif font-bold rounded border border-stone-300 bg-white text-stone-600">×のみ</button>
+          <button data-st="OK" class="st-tab shrink-0 px-2.5 py-1 text-[11px] font-serif font-bold rounded border border-stone-300 bg-white text-stone-600">〇のみ</button>
+        </div>
+
+        <div class="mt-1.5 flex items-center justify-between text-[11px] text-stone-600 mb-1">
+          <span id="progressLabel" class="font-medium">読込中...</span>
+          <span id="progressPct" class="font-mono font-extrabold text-ink tabular-nums">0%</span>
+        </div>
+        <div class="w-full h-1.5 bg-stone-200 rounded-sm overflow-hidden">
+          <div id="progressBar" class="h-full bg-sand transition-all duration-300" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <!-- 作戦履歴用サブヘッダー -->
+      <div id="logsFilterPanel" class="hidden flex items-center justify-between text-[11px] text-stone-600 pt-0.5">
+        <span class="font-serif font-bold">誤登録は「編集」または「削除」で修正可能</span>
+        <span class="font-mono tabular-nums text-stone-500">新しい順</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content: 問題一覧 -->
+  <main class="max-w-lg mx-auto px-3 pt-3 space-y-2.5" id="cardList"></main>
+
+  <!-- Main Content: 作戦履歴（ログ一覧） -->
+  <main class="hidden max-w-lg mx-auto px-3 pt-3 space-y-2" id="logList"></main>
+
+  <!-- Sticky Timer Bar -->
+  <div id="stickyTimerBar" class="fixed bottom-0 inset-x-0 z-30 bg-obsidian text-white border-t-2 border-sand/50 px-3 py-2.5 shadow-2xl">
+    <div class="max-w-lg mx-auto flex items-center justify-between gap-2">
+      <button id="expandTimerBtn" class="min-w-0 flex-1 text-left">
+        <div class="flex items-center gap-1.5">
+          <span id="miniStatusDot" class="inline-block w-1.5 h-1.5 rounded-full bg-zinc-600"></span>
+          <span id="timerTargetId" class="text-[11px] font-mono font-bold text-sand/90 truncate">STANDBY // 問題の「開始」を押す</span>
+          <span id="timerOverBadge" class="hidden shrink-0 text-[10px] font-mono font-black px-1.5 py-0.5 rounded bg-crimson text-white">OVER</span>
+        </div>
+        <div class="flex items-baseline gap-1.5 font-mono tabular-nums">
+          <span id="timerDisplay" class="text-2xl font-extrabold tracking-tight text-white">00:00:00</span>
+          <span id="timerLimit" class="text-[11px] text-zinc-500">/ --:--</span>
+        </div>
+      </button>
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button id="timerToggleBtn" class="btn-brutal px-3 py-2 text-[11px] font-serif font-black tracking-wider rounded border border-crimson/70 bg-crimson/15 text-crimson">開始</button>
+        <button id="timerRecordBtn" class="btn-brutal px-3 py-2 text-[11px] font-serif font-black tracking-wider rounded bg-sand text-void disabled:opacity-30" disabled>記録</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- VIVANT / 別班 Fullscreen Timer Overlay -->
+  <div id="fullscreenTimer" class="hidden fixed inset-0 z-50 bg-void text-zinc-100 flex flex-col justify-between overflow-hidden select-none">
+    <div class="fixed inset-0 scanlines opacity-35 pointer-events-none z-0"></div>
+    <div class="fixed inset-0 bg-[radial-gradient(circle_at_center,rgba(120,53,15,0.14)_0%,#000000_85%)] pointer-events-none z-0"></div>
+
+    <header class="relative z-10 w-full max-w-4xl mx-auto px-5 py-4 flex items-center justify-between border-b border-sand/20">
+      <div class="flex items-center space-x-3 min-w-0">
+        <div id="fs-status-indicator" class="w-2.5 h-2.5 bg-zinc-700 rounded-full shrink-0 transition-colors duration-300"></div>
+        <div class="flex flex-col min-w-0">
+          <span class="font-serif text-xs sm:text-sm tracking-[0.3em] text-sand font-black uppercase leading-none truncate">
+            BEPPAN <span class="text-zinc-600">//</span> <span id="fs-status-text" class="font-mono text-zinc-400">STANDBY</span>
+          </span>
+          <span id="fsId" class="font-mono text-[10px] tracking-[0.2em] text-zinc-500 mt-1 truncate">
+            CLASSIFIED — OPERATION CHRONOS
+          </span>
+        </div>
+      </div>
+      <button id="fsMinimizeBtn" class="shrink-0 font-serif text-xs font-bold tracking-widest px-3 py-1.5 rounded border border-sand/30 bg-obsidian text-sand hover:border-sand hover:text-white">
+        一覧
+      </button>
+    </header>
+
+    <main class="relative z-10 flex-grow flex flex-col items-center justify-center px-4 py-4 w-full max-w-4xl mx-auto">
+      <div class="mb-5 text-center max-w-md">
+        <h2 id="fsTitle" class="text-sm sm:text-base font-serif font-bold text-zinc-200 leading-snug line-clamp-2 mb-2">問題を選択</h2>
+        <p id="pressure-quote" class="text-xs sm:text-sm font-serif font-black tracking-[0.25em] text-sand/90 transition-colors duration-500">
+          「誤算だ。」と笑われる前に、今すぐ動け。
+        </p>
+      </div>
+
+      <div id="timer-ring" class="relative w-full max-w-[320px] sm:max-w-[430px] aspect-square flex flex-col items-center justify-center rounded-full border-2 border-sand/30 bg-obsidian/70 backdrop-blur-md transition-all duration-500 shadow-[0_0_50px_rgba(0,0,0,0.9)]">
+        <svg id="radar-ring" class="absolute inset-0 w-full h-full pointer-events-none opacity-45" viewBox="0 0 100 100">
+          <circle cx="50" cy="50" r="42" fill="none" stroke="#D97706" stroke-width="0.35" stroke-dasharray="1 4"></circle>
+          <line x1="50" y1="2" x2="50" y2="10" stroke="#D97706" stroke-width="0.6"></line>
+          <line x1="50" y1="90" x2="50" y2="98" stroke="#D97706" stroke-width="0.6"></line>
+          <line x1="2" y1="50" x2="10" y2="50" stroke="#D97706" stroke-width="0.6"></line>
+          <line x1="90" y1="50" x2="98" y2="50" stroke="#D97706" stroke-width="0.6"></line>
+        </svg>
+
+        <svg class="absolute inset-0 w-full h-full -rotate-90 pointer-events-none" viewBox="0 0 100 100">
+          <circle cx="50" cy="50" r="47" fill="none" stroke="#27272a" stroke-width="0.6" stroke-dasharray="1 2"></circle>
+          <circle id="progress-circle" cx="50" cy="50" r="47" fill="none" stroke="#DC2626" stroke-width="1.5" stroke-dasharray="295.3" stroke-dashoffset="295.3" stroke-linecap="butt" class="transition-[stroke-dashoffset] duration-75"></circle>
+        </svg>
+
+        <div class="flex flex-col items-center z-10">
+          <div id="fs-mode-label" class="text-[10px] font-mono tracking-[0.4em] text-sand/75 mb-1.5 uppercase">OPERATION ELAPSED</div>
+          <div id="time-display" class="font-mono text-4xl sm:text-6xl font-extrabold tracking-tighter text-zinc-100 tabular-nums transition-colors duration-300">
+            00:00:00
+          </div>
+          <div id="ms-display" class="font-mono text-xl sm:text-2xl font-light text-sand/60 tracking-[0.25em] mt-1 tabular-nums">
+            .00
+          </div>
+        </div>
+
+        <div class="absolute bottom-9 sm:bottom-11 flex items-center gap-2 text-[10px] font-mono tracking-widest text-zinc-400 tabular-nums">
+          <span id="fsLimitText">TARGET --:--</span>
+          <span class="text-sand/40">|</span>
+          <span id="fsRemainText" class="text-sand font-bold">REM --:--</span>
+        </div>
+      </div>
+
+      <div class="mt-7 w-full max-w-md flex items-center justify-center gap-3">
+        <button id="fsResetBtn" class="btn-brutal flex-1 py-3.5 px-4 border border-zinc-800 bg-obsidian text-zinc-500 font-mono text-xs font-bold tracking-[0.2em] uppercase rounded hover:border-sand/60 hover:text-sand">
+          ABORT
+        </button>
+        <button id="fsToggleBtn" class="btn-brutal flex-[1.6] py-3.5 px-6 border border-crimson bg-crimson/15 text-crimson font-serif text-sm sm:text-base font-black tracking-[0.3em] uppercase rounded hover:bg-crimson hover:text-white">
+          作戦開始
+        </button>
+      </div>
+
+      <button id="fsRecordBtn" class="btn-brutal mt-4 text-xs font-serif font-bold tracking-[0.25em] text-sand/90 hover:text-crimson border-b border-sand/40 hover:border-crimson pb-1 uppercase">
+        [ 任務記録を本部に送信する ]
+      </button>
+    </main>
+  </div>
+
+  <!-- Record Modal (新規記録) -->
+  <div id="recordModal" class="hidden fixed inset-0 z-[60] bg-black/75 flex items-end sm:items-center justify-center p-3">
+    <div class="bg-obsidian w-full max-w-md rounded-lg border-2 border-sand/40 p-4 space-y-3 text-zinc-100">
+      <div class="flex items-center justify-between border-b border-zinc-800 pb-2">
+        <h2 class="text-sm font-serif font-black tracking-widest text-sand" id="modalTitle">任務報告</h2>
+        <button id="modalCloseBtn" class="text-xs font-mono text-zinc-400 px-2 py-1 hover:text-white">閉じる</button>
+      </div>
+      <div class="text-xs text-zinc-300 font-serif space-y-0.5" id="modalMeta"></div>
+
+      <div class="grid grid-cols-3 gap-2 pt-1">
+        <button data-eval="〇" class="modal-eval-btn btn-brutal py-3.5 text-xl font-black rounded border-2 border-emerald-600 text-emerald-400 bg-emerald-950/50 hover:bg-emerald-600 hover:text-white">〇</button>
+        <button data-eval="△" class="modal-eval-btn btn-brutal py-3.5 text-xl font-black rounded border-2 border-sand text-sand bg-amber-950/50 hover:bg-sand hover:text-void">△</button>
+        <button data-eval="×" class="modal-eval-btn btn-brutal py-3.5 text-xl font-black rounded border-2 border-crimson text-crimson bg-rose-950/50 hover:bg-crimson hover:text-white">×</button>
+      </div>
+
+      <div class="flex items-center justify-between text-xs pt-2 border-t border-zinc-800">
+        <label class="flex items-center gap-1.5 text-zinc-300 font-medium">
+          <input type="checkbox" id="modalWithinLimit" class="rounded border-zinc-600 bg-void accent-sand" />
+          制限時間内に達成
+        </label>
+        <span id="modalElapsedText" class="font-mono tabular-nums font-bold text-sand">0秒</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Edit Log Modal (誤登録の修正) -->
+  <div id="editLogModal" class="hidden fixed inset-0 z-[65] bg-black/75 flex items-end sm:items-center justify-center p-3">
+    <div class="bg-obsidian w-full max-w-md rounded-lg border-2 border-sand/50 p-4 space-y-3 text-zinc-100">
+      <div class="flex items-center justify-between border-b border-zinc-800 pb-2">
+        <h2 class="text-sm font-serif font-black tracking-widest text-sand">履歴の修正</h2>
+        <button id="editCloseBtn" class="text-xs font-mono text-zinc-400 px-2 py-1 hover:text-white">閉じる</button>
+      </div>
+      <div class="text-xs text-zinc-300 space-y-0.5">
+        <p id="editLogMeta" class="font-serif font-bold text-white"></p>
+        <p id="editLogDate" class="font-mono text-[10px] text-zinc-400"></p>
+      </div>
+
+      <div>
+        <p class="text-[11px] font-bold text-zinc-400 mb-1.5">評価</p>
+        <div class="grid grid-cols-3 gap-2">
+          <button type="button" data-edit-eval="〇" class="edit-eval-btn py-2.5 text-lg font-black rounded border border-zinc-700 bg-zinc-900 text-emerald-400">〇</button>
+          <button type="button" data-edit-eval="△" class="edit-eval-btn py-2.5 text-lg font-black rounded border border-zinc-700 bg-zinc-900 text-sand">△</button>
+          <button type="button" data-edit-eval="×" class="edit-eval-btn py-2.5 text-lg font-black rounded border border-zinc-700 bg-zinc-900 text-crimson">×</button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-3 pt-1">
+        <div>
+          <label class="block text-[11px] font-bold text-zinc-400 mb-1">所要時間（秒）</label>
+          <input type="number" id="editLogSec" min="0" class="w-full font-mono text-sm px-2.5 py-2 rounded border border-zinc-700 bg-void text-white focus:outline-none focus:border-sand" />
+        </div>
+        <div class="flex items-end pb-2">
+          <label class="flex items-center gap-1.5 text-xs text-zinc-200 font-medium">
+            <input type="checkbox" id="editLogWithin" class="rounded border-zinc-600 bg-void accent-sand" />
+            時間内に達成
+          </label>
+        </div>
+      </div>
+
+      <div class="pt-2 flex items-center gap-2 border-t border-zinc-800">
+        <button id="editSaveBtn" class="btn-brutal flex-1 py-2.5 text-xs font-serif font-black tracking-widest rounded bg-sand text-void">
+          修正を保存する
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="hidden fixed top-14 left-1/2 -translate-x-1/2 z-[70] bg-obsidian border border-sand text-sand text-xs font-serif font-bold tracking-[0.2em] px-4 py-2 rounded shadow-[0_0_25px_rgba(217,119,6,0.3)]"></div>
+
+<script>
+const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbwMi6h6Wb9KksqkrdosrnQTDcRNSPOZQeDNrSRePiyKORAeyL1cB6DtT8TD6L33RFqOxg/exec';
+
+const CACHE_KEY = 'taxas_tac_master_vivant_v2';
+const CIRCUMFERENCE = 2 * Math.PI * 47;
+
+const activeQuotes = [
+  '成し遂げるまで、お前は一人だ。',
+  '別班の任務に、言い訳は存在しない。',
+  '迷うな。それが致命的な誤算になる。',
+  'お前の真の敵は、今この瞬間の甘えだ。',
+  '静かに、確実に、目標を排除しろ。'
+];
+const pausedQuotes = [
+  '作戦中断。敵に背を見せるつもりか？',
+  '手が止まっている。即座に再開しろ。',
+  '一瞬の油断が、すべてを崩壊させる。'
+];
+
+let tasks = [];
+let logs = [];
+let todayStats = { count: 0, totalSec: 0 };
+
+let currentView = 'TASKS'; // 'TASKS' or 'LOGS'
+let currentSubject = 'ALL';
+let currentMaterial = 'ALL';
+let currentStatusFilter = 'ALL';
+
+let activeTaskId = null;
+let startTime = 0;
+let accumulatedMs = 0;
+let timerInterval = null;
+let isRunning = false;
+
+// DOM
+const todayCountEl = document.getElementById('todayCountEl');
+const todayTimeEl = document.getElementById('todayTimeEl');
+const viewTasksBtn = document.getElementById('viewTasksBtn');
+const viewLogsBtn = document.getElementById('viewLogsBtn');
+const logCountBadge = document.getElementById('logCountBadge');
+const tasksFilterPanel = document.getElementById('tasksFilterPanel');
+const logsFilterPanel = document.getElementById('logsFilterPanel');
+
+const subjectSelect = document.getElementById('subjectSelect');
+const materialSelect = document.getElementById('materialSelect');
+const cardListEl = document.getElementById('cardList');
+const logListEl = document.getElementById('logList');
+const syncDot = document.getElementById('syncDot');
+const syncText = document.getElementById('syncText');
+const progressLabel = document.getElementById('progressLabel');
+const progressPct = document.getElementById('progressPct');
+const progressBar = document.getElementById('progressBar');
+
+const miniStatusDot = document.getElementById('miniStatusDot');
+const timerTargetIdEl = document.getElementById('timerTargetId');
+const timerOverBadge = document.getElementById('timerOverBadge');
+const timerDisplay = document.getElementById('timerDisplay');
+const timerLimitEl = document.getElementById('timerLimit');
+const timerToggleBtn = document.getElementById('timerToggleBtn');
+const timerRecordBtn = document.getElementById('timerRecordBtn');
+const expandTimerBtn = document.getElementById('expandTimerBtn');
+
+const fsOverlay = document.getElementById('fullscreenTimer');
+const fsStatusIndicator = document.getElementById('fs-status-indicator');
+const fsStatusText = document.getElementById('fs-status-text');
+const fsId = document.getElementById('fsId');
+const fsTitle = document.getElementById('fsTitle');
+const pressureQuote = document.getElementById('pressure-quote');
+const timerRing = document.getElementById('timer-ring');
+const radarRing = document.getElementById('radar-ring');
+const progressCircle = document.getElementById('progress-circle');
+const fsModeLabel = document.getElementById('fs-mode-label');
+const timeDisplay = document.getElementById('time-display');
+const msDisplay = document.getElementById('ms-display');
+const fsLimitText = document.getElementById('fsLimitText');
+const fsRemainText = document.getElementById('fsRemainText');
+const fsToggleBtn = document.getElementById('fsToggleBtn');
+const fsResetBtn = document.getElementById('fsResetBtn');
+const fsRecordBtn = document.getElementById('fsRecordBtn');
+const fsMinimizeBtn = document.getElementById('fsMinimizeBtn');
+
+const recordModal = document.getElementById('recordModal');
+const modalTitle = document.getElementById('modalTitle');
+const modalMeta = document.getElementById('modalMeta');
+const modalWithinLimit = document.getElementById('modalWithinLimit');
+const modalElapsedText = document.getElementById('modalElapsedText');
+
+const editLogModal = document.getElementById('editLogModal');
+const editLogMeta = document.getElementById('editLogMeta');
+const editLogDate = document.getElementById('editLogDate');
+const editLogSec = document.getElementById('editLogSec');
+const editLogWithin = document.getElementById('editLogWithin');
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.remove('hidden');
+  setTimeout(() => t.classList.add('hidden'), 2400);
+}
+
+function setSyncState(state, text) {
+  syncText.textContent = text;
+  syncDot.className = 'inline-block w-2 h-2 rounded-full ' + (
+    state === 'ok' ? 'bg-emerald-600' :
+    state === 'loading' ? 'bg-sand animate-pulse' : 'bg-crimson'
+  );
+}
+
+function formatMs(ms) {
+  const safe = Math.max(0, ms);
+  const totalSec = Math.floor(safe / 1000);
+  const h = Math.floor(totalSec / 3600);
+  const m = Math.floor((totalSec % 3600) / 60);
+  const s = totalSec % 60;
+  const cs = Math.floor((safe % 1000) / 10);
+  return {
+    main: `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`,
+    ms: `.${String(cs).padStart(2,'0')}`,
+    sec: totalSec
+  };
+}
+
+function formatSecShort(sec) {
+  const sTotal = Math.max(0, Number(sec || 0));
+  const m = Math.floor(sTotal / 60);
+  const s = sTotal % 60;
+  return `${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+}
+
+function formatDurationJP(sec) {
+  const sTotal = Math.max(0, Number(sec || 0));
+  const h = Math.floor(sTotal / 3600);
+  const m = Math.floor((sTotal % 3600) / 60);
+  if (h > 0) return `${h}時間${m}分`;
+  if (m > 0) return `${m}分`;
+  return `${sTotal}秒`;
+}
+
+function getCurrentElapsedMs() {
+  return isRunning ? (Date.now() - startTime + accumulatedMs) : accumulatedMs;
+}
+
+function saveCache() {
+  localStorage.setItem(CACHE_KEY, JSON.stringify({ tasks, logs, todayStats }));
+}
+
+function loadCache() {
+  try {
+    const raw = localStorage.getItem(CACHE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      tasks = parsed.tasks || [];
+      logs = parsed.logs || [];
+      todayStats = parsed.todayStats || { count: 0, totalSec: 0 };
+    }
+  } catch (_) {}
+}
+
+function updateTodayBar() {
+  todayCountEl.textContent = todayStats.count || 0;
+  todayTimeEl.textContent = formatDurationJP(todayStats.totalSec || 0);
+  logCountBadge.textContent = logs.length;
+}
+
+function populateFilters() {
+  const prevSub = currentSubject;
+  const prevMat = currentMaterial;
+
+  const subjects = [...new Set(tasks.map(t => t.subject).filter(Boolean))];
+  subjectSelect.innerHTML = `<option value="ALL">すべての科目 (${tasks.length})</option>` +
+    subjects.map(s => `<option value="${s}">${s}</option>`).join('');
+  if (subjects.includes(prevSub)) subjectSelect.value = prevSub;
+  else currentSubject = 'ALL';
+
+  const scoped = currentSubject === 'ALL' ? tasks : tasks.filter(t => t.subject === currentSubject);
+  const materials = [...new Set(scoped.map(t => t.material).filter(Boolean))];
+  materialSelect.innerHTML = `<option value="ALL">すべての教材 (${scoped.length})</option>` +
+    materials.map(m => `<option value="${m}">${m}</option>`).join('');
+  if (materials.includes(prevMat)) materialSelect.value = prevMat;
+  else currentMaterial = 'ALL';
+}
+
+async function fetchData() {
+  setSyncState('loading', '同期中');
+  try {
+    const res = await fetch(`${GAS_API_URL}?t=${Date.now()}`);
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.error || '取得失敗');
+    tasks = data.tasks || [];
+    logs = data.logs || [];
+    todayStats = data.todayStats || { count: 0, totalSec: 0 };
+    saveCache();
+    populateFilters();
+    updateTodayBar();
+    renderAll();
+    setSyncState('ok', '同期済');
+  } catch (err) {
+    setSyncState('err', '未接続');
+    showToast('本部と通信失敗（ローカル表示）');
+  }
+}
+
+async function sendRecord(id, status, sec, withinLimit) {
+  setSyncState('loading', '送信中');
+  try {
+    const res = await fetch(GAS_API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({
+        action: 'record',
+        id,
+        status,
+        withinLimit: Boolean(withinLimit),
+        elapsedSec: Number(sec || 0)
+      })
+    });
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.error || '保存失敗');
+    await fetchData(); // 最新の集計・履歴・本日実績を再取得
+    showToast(`任務完了・本部へ送信: ${id} [${status}]`);
+  } catch (err) {
+    setSyncState('err', '未送信');
+    showToast('送信エラー: 後で再同期してください');
+  }
+}
+
+async function sendUpdateLog(logId, status, elapsedSec, withinLimit) {
+  setSyncState('loading', '修正中');
+  try {
+    const res = await fetch(GAS_API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({
+        action: 'update',
+        logId,
+        status,
+        elapsedSec: Number(elapsedSec || 0),
+        withinLimit: Boolean(withinLimit)
+      })
+    });
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.error || '修正失敗');
+    await fetchData();
+    showToast('履歴を修正しました');
+  } catch (err) {
+    setSyncState('err', 'エラー');
+    showToast('修正エラー: ' + err.message);
+  }
+}
+
+async function sendDeleteLog(logId) {
+  if (!confirm('この学習ログを完全に削除しますか？')) return;
+  setSyncState('loading', '削除中');
+  try {
+    const res = await fetch(GAS_API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action: 'delete', logId })
+    });
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.error || '削除失敗');
+    await fetchData();
+    showToast('履歴を削除しました');
+  } catch (err) {
+    setSyncState('err', 'エラー');
+    showToast('削除エラー: ' + err.message);
+  }
+}
+
+function switchView(view) {
+  currentView = view;
+  const isTasks = view === 'TASKS';
+  viewTasksBtn.className = `py-1.5 text-xs font-serif font-black tracking-widest rounded-sm border ${isTasks ? 'border-ink bg-ink text-white' : 'border-stone-300 bg-white text-stone-600'}`;
+  viewLogsBtn.className = `py-1.5 text-xs font-serif font-black tracking-widest rounded-sm border ${!isTasks ? 'border-ink bg-ink text-white' : 'border-stone-300 bg-white text-stone-600'}`;
+  tasksFilterPanel.classList.toggle('hidden', !isTasks);
+  logsFilterPanel.classList.toggle('hidden', isTasks);
+  cardListEl.classList.toggle('hidden', !isTasks);
+  logListEl.classList.toggle('hidden', isTasks);
+  renderAll();
+}
+
+function renderAll() {
+  renderTasks();
+  renderLogs();
+}
+
+function recentMarkHtml(mark) {
+  if (mark === '〇') return `<span class="inline-flex items-center justify-center w-4 h-4 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800 border border-emerald-300">〇</span>`;
+  if (mark === '△') return `<span class="inline-flex items-center justify-center w-4 h-4 rounded-full text-[10px] font-black bg-amber-100 text-desert border border-amber-300">△</span>`;
+  return `<span class="inline-flex items-center justify-center w-4 h-4 rounded-full text-[10px] font-black bg-red-100 text-crimson border border-red-300">×</span>`;
+}
+
+function renderTasks() {
+  const scoped = tasks.filter(t => {
+    if (currentSubject !== 'ALL' && t.subject !== currentSubject) return false;
+    if (currentMaterial !== 'ALL' && t.material !== currentMaterial) return false;
+    return true;
+  });
+
+  const doneCount = scoped.filter(t => t.status === '〇').length;
+  const pct = scoped.length ? Math.round((doneCount / scoped.length) * 100) : 0;
+  progressLabel.textContent = `作戦対象 ${scoped.length}問中 ${doneCount}問を完了（〇）`;
+  progressPct.textContent = `${pct}%`;
+  progressBar.style.width = `${pct}%`;
+
+  const filtered = scoped.filter(t => {
+    if (currentStatusFilter === 'ALL') return true;
+    if (currentStatusFilter === 'TODO') return !t.status;
+    if (currentStatusFilter === 'RETRY') return t.status === '×' || t.status === '△';
+    if (currentStatusFilter === 'X') return t.status === '×';
+    if (currentStatusFilter === 'OK') return t.status === '〇';
+    return true;
+  });
+
+  if (!filtered.length) {
+    cardListEl.innerHTML = `<div class="text-center text-xs font-serif text-stone-500 py-10 bg-white border border-stone-200 rounded">該当する任務（問題）はありません</div>`;
+    return;
+  }
+
+  cardListEl.innerHTML = filtered.map(t => {
+    const isActive = t.id === activeTaskId;
+    const heading = [t.no, t.title].filter(Boolean).join(' ');
+    const lastSecLabel = t.lastSec > 0 ? `前回 ${formatSecShort(t.lastSec)}` : '';
+    const limitBadge = t.limitMin > 0 && t.count > 0
+      ? (t.withinLimit ? '<span class="text-[10px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded-sm">時間内</span>'
+                       : '<span class="text-[10px] font-bold text-crimson bg-red-50 border border-red-200 px-1.5 py-0.5 rounded-sm">超過</span>')
+      : '';
+
+    const recentHtml = (t.recent && t.recent.length > 0)
+      ? `<div class="flex items-center gap-1 mt-1.5">
+           <span class="text-[10px] font-serif text-stone-500 mr-0.5">直近:</span>
+           ${t.recent.map(recentMarkHtml).join('<span class="text-[9px] text-stone-400">→</span>')}
+         </div>`
+      : '';
+
+    return `
+      <div class="bg-white rounded-sm border ${isActive ? 'border-l-4 border-l-crimson border-crimson/60 shadow-md' : 'border-l-4 border-l-sand/80 border-stone-200 shadow-sm'} p-3">
+        <div class="flex items-start justify-between gap-2">
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-1.5 mb-1 flex-wrap">
+              <span class="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-sm bg-ink text-sand tabular-nums">${t.id}</span>
+              ${t.course ? `<span class="text-[10px] font-medium px-1.5 py-0.5 rounded-sm border border-stone-300 bg-paper text-stone-700">${t.course}</span>` : ''}
+              ${t.material ? `<span class="text-[10px] font-serif font-bold px-1.5 py-0.5 rounded-sm border border-sand/40 bg-amber-50 text-desert">${t.material}</span>` : ''}
+              <span class="text-[10px] font-mono text-stone-500 tabular-nums">${t.limitMin > 0 ? `目標 ${t.limitMin}分` : '時間なし'}</span>
+            </div>
+            ${t.unit ? `<p class="text-[11px] text-stone-500 mb-0.5 font-medium">${t.unit}</p>` : ''}
+            <h3 class="font-serif text-[13px] font-black text-ink leading-snug tracking-wide">${heading || t.id}</h3>
+            ${recentHtml}
+          </div>
+          <button onclick="selectForTimer('${t.id}')" class="btn-brutal shrink-0 text-[11px] font-serif font-black tracking-widest px-3 py-1.5 rounded-sm bg-obsidian text-sand border border-sand/60 hover:bg-crimson hover:text-white hover:border-crimson">
+            開始
+          </button>
+        </div>
+
+        <div class="mt-2.5 pt-2 border-t border-stone-200/80 flex items-center justify-between gap-2">
+          <div class="flex items-center gap-1.5 text-[11px] text-stone-500 tabular-nums flex-wrap font-mono">
+            <span class="font-bold text-ink">${t.count || 0}回</span>
+            <span>${t.lastDate || '未実施'}</span>
+            ${lastSecLabel ? `<span>${lastSecLabel}</span>` : ''}
+            ${limitBadge}
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            ${['〇','△','×'].map(mark => {
+              const selected = t.status === mark;
+              const style =
+                mark === '〇' ? (selected ? 'bg-emerald-700 text-white border-emerald-700' : 'bg-white text-emerald-800 border-emerald-300') :
+                mark === '△' ? (selected ? 'bg-sand text-void border-sand' : 'bg-white text-desert border-amber-300') :
+                                 (selected ? 'bg-crimson text-white border-crimson' : 'bg-white text-crimson border-red-300');
+              return `<button onclick="quickRecord('${t.id}','${mark}')" class="w-8 h-8 rounded-full border text-sm font-black flex items-center justify-center active:scale-95 transition ${style}">${mark}</button>`;
+            }).join('')}
+          </div>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function renderLogs() {
+  if (!logs.length) {
+    logListEl.innerHTML = `<div class="text-center text-xs font-serif text-stone-500 py-10 bg-white border border-stone-200 rounded">まだ作戦履歴（学習ログ）はありません</div>`;
+    return;
+  }
+
+  const taskMap = {};
+  tasks.forEach(t => { taskMap[t.id] = t; });
+
+  logListEl.innerHTML = logs.map(l => {
+    const t = taskMap[l.id];
+    const title = t ? [t.no, t.title].filter(Boolean).join(' ') : l.id;
+    const markStyle =
+      l.status === '〇' ? 'bg-emerald-700 text-white' :
+      l.status === '△' ? 'bg-sand text-void' : 'bg-crimson text-white';
+    const limitTag = l.withinLimit
+      ? '<span class="text-[10px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded-sm">時間内</span>'
+      : '<span class="text-[10px] font-bold text-crimson bg-red-50 border border-red-200 px-1.5 py-0.5 rounded-sm">超過</span>';
+
+    return `
+      <div class="bg-white rounded-sm border border-stone-200 border-l-4 ${l.status === '×' ? 'border-l-crimson' : l.status === '△' ? 'border-l-sand' : 'border-l-emerald-600'} p-3 shadow-sm">
+        <div class="flex items-start justify-between gap-2">
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-1.5 mb-1 flex-wrap">
+              <span class="font-mono text-[10px] text-stone-500 tabular-nums">${l.dateTime}</span>
+              <span class="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded-sm bg-ink text-sand">${l.id}</span>
+            </div>
+            <h3 class="font-serif text-[13px] font-bold text-ink leading-snug">${title}</h3>
+          </div>
+          <span class="shrink-0 w-8 h-8 rounded-full font-black text-sm flex items-center justify-center ${markStyle}">${l.status}</span>
+        </div>
+
+        <div class="mt-2 pt-2 border-t border-stone-100 flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2 font-mono text-[11px] text-stone-600 tabular-nums">
+            <span>所要: <strong class="text-ink">${l.elapsedSec > 0 ? `${formatSecShort(l.elapsedSec)} (${l.elapsedSec}秒)` : '計測なし'}</strong></span>
+            ${limitTag}
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button onclick="openEditLog('${l.logId}')" class="text-[10px] font-serif font-bold px-2.5 py-1 rounded-sm border border-stone-300 bg-paper text-ink hover:border-sand">
+              編集
+            </button>
+            <button onclick="sendDeleteLog('${l.logId}')" class="text-[10px] font-serif font-bold px-2.5 py-1 rounded-sm border border-red-200 bg-red-50 text-crimson hover:bg-crimson hover:text-white">
+              削除
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+// 履歴編集モーダル
+let editingLogId = null;
+let editingEval = '〇';
+
+window.openEditLog = (logId) => {
+  const l = logs.find(x => x.logId === logId);
+  if (!l) return;
+  editingLogId = logId;
+  editingEval = l.status || '〇';
+  const t = tasks.find(x => x.id === l.id);
+  editLogMeta.textContent = `${l.id} ${t ? [t.no, t.title].filter(Boolean).join(' ') : ''}`;
+  editLogDate.textContent = `記録日時: ${l.dateTime} / ID: ${l.logId}`;
+  editLogSec.value = Number(l.elapsedSec || 0);
+  editLogWithin.checked = Boolean(l.withinLimit);
+  updateEditEvalButtons();
+  editLogModal.classList.remove('hidden');
+};
+
+function updateEditEvalButtons() {
+  document.querySelectorAll('.edit-eval-btn').forEach(btn => {
+    const val = btn.dataset.editEval;
+    const active = val === editingEval;
+    if (val === '〇') {
+      btn.className = `edit-eval-btn py-2.5 text-lg font-black rounded border-2 ${active ? 'bg-emerald-700 text-white border-emerald-400' : 'bg-zinc-900 text-emerald-400 border-zinc-700'}`;
+    } else if (val === '△') {
+      btn.className = `edit-eval-btn py-2.5 text-lg font-black rounded border-2 ${active ? 'bg-sand text-void border-amber-300' : 'bg-zinc-900 text-sand border-zinc-700'}`;
+    } else {
+      btn.className = `edit-eval-btn py-2.5 text-lg font-black rounded border-2 ${active ? 'bg-crimson text-white border-red-400' : 'bg-zinc-900 text-crimson border-zinc-700'}`;
+    }
+  });
+}
+
+document.querySelectorAll('.edit-eval-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    editingEval = btn.dataset.editEval;
+    updateEditEvalButtons();
+  });
+});
+
+document.getElementById('editCloseBtn').addEventListener('click', () => {
+  editLogModal.classList.add('hidden');
+});
+
+document.getElementById('editSaveBtn').addEventListener('click', async () => {
+  if (!editingLogId) return;
+  const sec = Number(editLogSec.value || 0);
+  const within = editLogWithin.checked;
+  editLogModal.classList.add('hidden');
+  await sendUpdateLog(editingLogId, editingEval, sec, within);
+});
+
+// タイマー表示更新
+function updateDisplay() {
+  const currentMs = getCurrentElapsedMs();
+  const fmt = formatMs(currentMs);
+  const t = tasks.find(x => x.id === activeTaskId);
+  const limitMs = t ? Number(t.limitMin || 0) * 60000 : 0;
+
+  timerDisplay.textContent = fmt.main;
+  timeDisplay.textContent = fmt.main;
+  msDisplay.textContent = fmt.ms;
+
+  const cycleMs = limitMs > 0 ? limitMs : 60000;
+  const progress = limitMs > 0 ? Math.min(1, currentMs / limitMs) : ((currentMs % cycleMs) / cycleMs);
+  progressCircle.style.strokeDashoffset = CIRCUMFERENCE - (progress * CIRCUMFERENCE);
+
+  if (limitMs > 0) {
+    fsLimitText.textContent = `TARGET ${formatSecShort(limitMs / 1000)}`;
+    if (currentMs > limitMs) {
+      const overSec = Math.floor((currentMs - limitMs) / 1000);
+      timerOverBadge.classList.remove('hidden');
+      timerDisplay.classList.add('text-crimson');
+      fsRemainText.textContent = `OVER +${formatSecShort(overSec)}`;
+      fsRemainText.className = 'text-crimson font-extrabold';
+      fsModeLabel.textContent = 'TIME OVER // 誤算発生';
+      fsModeLabel.className = 'text-[10px] font-mono tracking-[0.35em] text-crimson font-bold mb-1.5 uppercase';
+      progressCircle.setAttribute('stroke', '#DC2626');
+      fsOverlay.classList.add('is-overtime-bg');
+    } else if (progress >= 0.8) {
+      const remSec = Math.ceil((limitMs - currentMs) / 1000);
+      timerOverBadge.classList.add('hidden');
+      timerDisplay.classList.remove('text-crimson');
+      fsRemainText.textContent = `REM ${formatSecShort(remSec)}`;
+      fsRemainText.className = 'text-sand font-extrabold';
+      fsModeLabel.textContent = 'WARNING // 終盤';
+      fsModeLabel.className = 'text-[10px] font-mono tracking-[0.35em] text-sand font-bold mb-1.5 uppercase';
+      progressCircle.setAttribute('stroke', '#D97706');
+      fsOverlay.classList.remove('is-overtime-bg');
+    } else {
+      const remSec = Math.ceil((limitMs - currentMs) / 1000);
+      timerOverBadge.classList.add('hidden');
+      timerDisplay.classList.remove('text-crimson');
+      fsRemainText.textContent = `REM ${formatSecShort(remSec)}`;
+      fsRemainText.className = 'text-sand font-bold';
+      fsModeLabel.textContent = 'OPERATION ELAPSED';
+      fsModeLabel.className = 'text-[10px] font-mono tracking-[0.4em] text-sand/75 mb-1.5 uppercase';
+      progressCircle.setAttribute('stroke', '#DC2626');
+      fsOverlay.classList.remove('is-overtime-bg');
+    }
+  } else {
+    fsLimitText.textContent = 'TARGET --:--';
+    fsRemainText.textContent = 'FREE RUN';
+    fsRemainText.className = 'text-sand font-bold';
+    fsModeLabel.textContent = 'OPERATION ELAPSED';
+    fsOverlay.classList.remove('is-overtime-bg');
+  }
+}
+
+function applyRunningUI() {
+  if (isRunning) {
+    fsToggleBtn.textContent = '作戦中断';
+    fsToggleBtn.className = 'btn-brutal flex-[1.6] py-3.5 px-6 border border-sand bg-sand text-void font-serif text-sm sm:text-base font-black tracking-[0.3em] uppercase rounded hover:bg-amber-400';
+    timerToggleBtn.textContent = '中断';
+    timerToggleBtn.className = 'btn-brutal px-3 py-2 text-[11px] font-serif font-black tracking-wider rounded bg-sand text-void';
+    timerRing.classList.add('is-running-ring');
+    radarRing.classList.add('radar-active');
+    timeDisplay.classList.add('digit-glow-active', 'text-white');
+    msDisplay.classList.replace('text-sand/60', 'text-crimson');
+    fsStatusIndicator.className = 'w-2.5 h-2.5 bg-crimson rounded-full animate-ping shrink-0';
+    fsStatusText.textContent = 'ENGAGED';
+    fsStatusText.className = 'font-mono text-crimson font-bold';
+    miniStatusDot.className = 'inline-block w-1.5 h-1.5 rounded-full bg-crimson animate-ping';
+    pressureQuote.textContent = activeQuotes[Math.floor(Math.random() * activeQuotes.length)];
+    pressureQuote.className = 'text-xs sm:text-sm font-serif font-black tracking-[0.25em] text-crimson transition-colors duration-500';
+  } else {
+    const hasTime = accumulatedMs > 0;
+    fsToggleBtn.textContent = hasTime ? '作戦再開' : '作戦開始';
+    fsToggleBtn.className = 'btn-brutal flex-[1.6] py-3.5 px-6 border border-crimson bg-crimson/15 text-crimson font-serif text-sm sm:text-base font-black tracking-[0.3em] uppercase rounded hover:bg-crimson hover:text-white';
+    timerToggleBtn.textContent = hasTime ? '再開' : '開始';
+    timerToggleBtn.className = 'btn-brutal px-3 py-2 text-[11px] font-serif font-black tracking-wider rounded border border-crimson/70 bg-crimson/15 text-crimson';
+    timerRing.classList.remove('is-running-ring');
+    radarRing.classList.remove('radar-active');
+    timeDisplay.classList.remove('digit-glow-active');
+    msDisplay.classList.replace('text-crimson', 'text-sand/60');
+    fsStatusIndicator.className = `w-2.5 h-2.5 ${hasTime ? 'bg-sand' : 'bg-zinc-700'} rounded-full shrink-0`;
+    fsStatusText.textContent = hasTime ? 'HALTED' : 'STANDBY';
+    fsStatusText.className = hasTime ? 'font-mono text-sand font-bold' : 'font-mono text-zinc-400';
+    miniStatusDot.className = `inline-block w-1.5 h-1.5 rounded-full ${hasTime ? 'bg-sand' : 'bg-zinc-600'}`;
+    pressureQuote.textContent = hasTime
+      ? pausedQuotes[Math.floor(Math.random() * pausedQuotes.length)]
+      : '「誤算だ。」と笑われる前に、今すぐ動け。';
+    pressureQuote.className = 'text-xs sm:text-sm font-serif font-black tracking-[0.25em] text-sand/90 transition-colors duration-500';
+  }
+}
+
+function startTimer() {
+  if (!activeTaskId || isRunning) return;
+  isRunning = true;
+  startTime = Date.now();
+  timerInterval = setInterval(updateDisplay, 23);
+  applyRunningUI();
+}
+
+function pauseTimer() {
+  if (!isRunning) return;
+  accumulatedMs += Date.now() - startTime;
+  isRunning = false;
+  clearInterval(timerInterval);
+  timerInterval = null;
+  updateDisplay();
+  applyRunningUI();
+}
+
+function resetTimer() {
+  pauseTimer();
+  accumulatedMs = 0;
+  progressCircle.style.strokeDashoffset = CIRCUMFERENCE;
+  fsOverlay.classList.remove('is-overtime-bg');
+  updateDisplay();
+  applyRunningUI();
+}
+
+window.selectForTimer = (id) => {
+  const t = tasks.find(x => x.id === id);
+  if (!t) return;
+  pauseTimer();
+  activeTaskId = id;
+  accumulatedMs = 0;
+
+  timerTargetIdEl.textContent = `${t.id} ${t.no || ''}`.trim();
+  timerLimitEl.textContent = t.limitMin > 0 ? `/ ${formatSecShort(t.limitMin * 60)}` : '/ --:--';
+  timerRecordBtn.disabled = false;
+
+  fsId.textContent = `CLASSIFIED // ${t.id}`;
+  fsTitle.textContent = [t.no, t.title].filter(Boolean).join(' ') || t.id;
+
+  fsOverlay.classList.remove('hidden');
+  startTimer();
+  updateDisplay();
+  renderTasks();
+};
+
+window.quickRecord = (id, mark) => {
+  const sec = (activeTaskId === id) ? Math.floor(getCurrentElapsedMs() / 1000) : 0;
+  const t = tasks.find(x => x.id === id);
+  const limitSec = t ? Number(t.limitMin || 0) * 60 : 0;
+  const within = (sec > 0 && limitSec > 0) ? (sec <= limitSec) : true;
+  sendRecord(id, mark, sec, within);
+};
+
+// Events
+viewTasksBtn.addEventListener('click', () => switchView('TASKS'));
+viewLogsBtn.addEventListener('click', () => switchView('LOGS'));
+
+timerToggleBtn.addEventListener('click', () => { if (activeTaskId) isRunning ? pauseTimer() : startTimer(); });
+fsToggleBtn.addEventListener('click', () => { if (activeTaskId) isRunning ? pauseTimer() : startTimer(); });
+fsResetBtn.addEventListener('click', resetTimer);
+expandTimerBtn.addEventListener('click', () => { if (activeTaskId) fsOverlay.classList.remove('hidden'); });
+fsMinimizeBtn.addEventListener('click', () => fsOverlay.classList.add('hidden'));
+
+timerRecordBtn.addEventListener('click', () => { if (activeTaskId) { pauseTimer(); openModal(activeTaskId); } });
+fsRecordBtn.addEventListener('click', () => { if (activeTaskId) { pauseTimer(); openModal(activeTaskId); } });
+
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'Space' && !['SELECT','INPUT','TEXTAREA'].includes(e.target.tagName) && activeTaskId && recordModal.classList.contains('hidden') && editLogModal.classList.contains('hidden')) {
+    e.preventDefault();
+    isRunning ? pauseTimer() : startTimer();
+  }
+});
+
+let modalTargetId = null;
+function openModal(id) {
+  const t = tasks.find(x => x.id === id);
+  if (!t) return;
+  modalTargetId = id;
+  const sec = (activeTaskId === id) ? Math.floor(getCurrentElapsedMs() / 1000) : 0;
+  const limitSec = Number(t.limitMin || 0) * 60;
+  modalTitle.textContent = `任務報告 // ${t.id}`;
+  modalMeta.textContent = `${[t.no, t.title].filter(Boolean).join(' ')}（${t.limitMin > 0 ? `目標 ${t.limitMin}分` : '時間なし'}）`;
+  modalElapsedText.textContent = sec > 0 ? `${formatSecShort(sec)}（${sec}秒）` : '計測なし';
+  modalWithinLimit.checked = (sec > 0 && limitSec > 0) ? sec <= limitSec : true;
+  recordModal.classList.remove('hidden');
+}
+
+document.getElementById('modalCloseBtn').addEventListener('click', () => recordModal.classList.add('hidden'));
+
+document.querySelectorAll('.modal-eval-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    if (!modalTargetId) return;
+    const mark = btn.dataset.eval;
+    const sec = (activeTaskId === modalTargetId) ? Math.floor(getCurrentElapsedMs() / 1000) : 0;
+    sendRecord(modalTargetId, mark, sec, modalWithinLimit.checked);
+    recordModal.classList.add('hidden');
+    fsOverlay.classList.add('hidden');
+    resetTimer();
+  });
+});
+
+subjectSelect.addEventListener('change', (e) => {
+  currentSubject = e.target.value;
+  currentMaterial = 'ALL';
+  populateFilters();
+  renderTasks();
+});
+materialSelect.addEventListener('change', (e) => {
+  currentMaterial = e.target.value;
+  renderTasks();
+});
+document.querySelectorAll('.st-tab').forEach(btn => {
+  btn.addEventListener('click', () => {
+    currentStatusFilter = btn.dataset.st;
+    document.querySelectorAll('.st-tab').forEach(b => {
+      const on = b === btn;
+      b.className = `st-tab shrink-0 px-2.5 py-1 text-[11px] font-serif font-bold rounded border ${on ? 'border-ink bg-ink text-white' : 'border-stone-300 bg-white text-stone-600'}`;
+    });
+    renderTasks();
+  });
+});
+document.getElementById('syncBtn').addEventListener('click', fetchData);
+
+// Init
+loadCache();
+if (tasks.length) {
+  populateFilters();
+  updateTodayBar();
+  renderAll();
+}
+fetchData();
+</script>
+</body>
+</html>
